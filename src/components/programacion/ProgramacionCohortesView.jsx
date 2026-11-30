@@ -13,31 +13,34 @@ import {
   TrendingUp
 } from 'lucide-react'
 import { getPeriodos, getProgramas, getPensumByProgram } from '../../services/academicService'
-import { getCohortes, guardarCohortes, getPropuestaCohortes } from '../../services/cohortesService'
+import { getCohortes, guardarCohortes, guardarCohortesLote, getPropuestaCohortes } from '../../services/cohortesService'
 import { generarProgramacion, getProgramacion, getResumenProgramacion, getCuposConfig } from '../../services/programacionService'
 import CursosProgramadosPanel from './CursosProgramadosPanel'
 import AvanceProgramacionView from './AvanceProgramacionView'
 import './ProgramacionCohortesView.css'
 
-export default function ProgramacionCohortesView({ onShowToast, user, coordinadorPerfil }) {
+export default function ProgramacionCohortesView({ onShowToast, user, coordinadorPerfil, onNavigateToPeriodos }) {
   const rol = Number(user?.rol ?? 1)
   const isAdmin = rol === 1
   const isCoordinador = rol === 2
   const coordCode = coordinadorPerfil?.code_program || ''
 
   const [periodos, setPeriodos] = useState([])
+  const [periodosCargados, setPeriodosCargados] = useState(false)
   const [selectedPeriodoId, setSelectedPeriodoId] = useState('')
   const [programas, setProgramas] = useState([])
   const [selectedProgramCode, setSelectedProgramCode] = useState('')
 
   const [activeTab, setActiveTab] = useState(isCoordinador ? 'cursos' : 'cohortes')
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [cohortesCargadas, setCohortesCargadas] = useState(false)
   const [savingCohortes, setSavingCohortes] = useState(false)
   const [generating, setGenerating] = useState(false)
   const [generatingCohortes, setGeneratingCohortes] = useState(false)
   const [selectedAdmissionCodes, setSelectedAdmissionCodes] = useState([])
   const [admisionesOpen, setAdmisionesOpen] = useState(false)
   const [cohortesConfigOpen, setCohortesConfigOpen] = useState(false)
+  const [admisionesOpen, setAdmisionesOpen] = useState(false)
   const [cohortesLoadError, setCohortesLoadError] = useState('')
   const [advertenciaGeneracion, setAdvertenciaGeneracion] = useState('')
   const [confirmarAvanceForzado, setConfirmarAvanceForzado] = useState(false)
@@ -81,6 +84,8 @@ export default function ProgramacionCohortesView({ onShowToast, user, coordinado
         const vigente = periodosData?.find(p => p.vigente || p.estado === 'VIGENTE')
         if (vigente) {
           setSelectedPeriodoId(String(vigente.id))
+        } else {
+          setCohortesCargadas(true)
         }
         if (isCoordinador) {
           if (coordCode) setSelectedProgramCode(coordCode)
@@ -88,8 +93,10 @@ export default function ProgramacionCohortesView({ onShowToast, user, coordinado
           setSelectedProgramCode(programasData[0].code_program)
         }
       } catch (err) {
+        setCohortesCargadas(true)
         onShowToast?.(err.message || 'Error al cargar datos iniciales', 'error')
       } finally {
+        setPeriodosCargados(true)
         setLoading(false)
       }
     }
@@ -167,6 +174,7 @@ export default function ProgramacionCohortesView({ onShowToast, user, coordinado
       onShowToast?.(err.message || 'Error al cargar datos del período', 'error')
     } finally {
       setLoading(false)
+      setCohortesCargadas(true)
       setCuposConfigCargando(false)
     }
   }, [selectedPeriodoId, onShowToast, isCoordinador, coordCode])
@@ -328,20 +336,14 @@ export default function ProgramacionCohortesView({ onShowToast, user, coordinado
         throw new Error('No hay cohortes para generar desde el período anterior ni programas seleccionados con admisiones.')
       }
 
-      const resultados = await Promise.allSettled(operaciones.map(({ codeProgram, cohortes }) =>
-        guardarCohortes(selectedPeriodoId, codeProgram, cohortes)
-      ))
+      await guardarCohortesLote(selectedPeriodoId, operaciones)
       await loadPeriodoData()
-      const fallidas = resultados.filter(resultado => resultado.status === 'rejected')
-      if (fallidas.length > 0) {
-        const detalle = fallidas[0].reason?.message || 'Error desconocido'
-        throw new Error(`No se pudieron guardar ${fallidas.length} de ${operaciones.length} programas. ${detalle}`)
-      }
 
       setAdvertenciaGeneracion('')
       setConfirmarAvanceForzado(false)
       setAdmisionesOpen(false)
       setCohortesConfigOpen(false)
+      setAdmisionesOpen(false)
       onShowToast?.(`Cohortes generadas para ${selectedPeriodo?.nombre}.`, 'success')
     } catch (err) {
       onShowToast?.(err.message || 'Error al generar las cohortes', 'error')
@@ -396,38 +398,13 @@ export default function ProgramacionCohortesView({ onShowToast, user, coordinado
 
         <div className="pc-periodo-selector" title="Seleccione el período académico (vigente o histórico)">
           <span className="pc-periodo-label">Período Académico:</span>
-          <div className="pc-periodo-badge-display" style={{ gap: '0.5rem' }}>
-            <CalendarDays size={18} className="pc-periodo-icon" style={{ color: esPeriodoHistorico ? '#f59e0b' : '#2563eb' }} />
-            {periodos.length > 0 ? (
-              <select
-                value={selectedPeriodoId}
-                onChange={(e) => setSelectedPeriodoId(e.target.value)}
-                aria-label="Seleccionar período académico"
-                style={{
-                  background: 'transparent',
-                  border: '1px solid #cbd5e1',
-                  borderRadius: '6px',
-                  padding: '0.25rem 0.5rem',
-                  fontSize: '0.88rem',
-                  fontWeight: 600,
-                  color: 'inherit',
-                  cursor: 'pointer',
-                  maxWidth: '280px',
-                }}
-              >
-                {!selectedPeriodo && <option value="">-- Sin período vigente --</option>}
-                {periodos.map((p) => {
-                  const esVig = p.vigente || p.estado === 'VIGENTE'
-                  return (
-                    <option key={p.id} value={String(p.id)} style={{ color: '#0f172a', background: '#ffffff' }}>
-                      {p.nombre}{p.numeroResolucion ? ` · Res. ${p.numeroResolucion}` : ''} ({esVig ? 'Vigente' : 'Histórico'})
-                    </option>
-                  )
-                })}
-              </select>
-            ) : (
-              <span className="pc-periodo-name">Sin períodos registrados</span>
-            )}
+          <div className="pc-periodo-badge-display">
+            <CalendarDays size={18} className="pc-periodo-icon" style={{ color: '#2563eb' }} />
+            <span className="pc-periodo-name">
+              {selectedPeriodo
+                ? `${selectedPeriodo.nombre}${selectedPeriodo.numeroResolucion ? ` · Res. ${selectedPeriodo.numeroResolucion}` : ''}`
+                : 'Sin período vigente'}
+            </span>
             {selectedPeriodo && (
               <span className={`pc-badge ${!esPeriodoHistorico ? 'pc-badge-success' : 'pc-badge-neutral'}`}>
                 {!esPeriodoHistorico ? 'VIGENTE' : 'HISTÓRICO · SOLO LECTURA'}
@@ -437,55 +414,56 @@ export default function ProgramacionCohortesView({ onShowToast, user, coordinado
         </div>
       </div>
 
-      {esPeriodoHistorico && (
-        <div
-          className="pc-alert pc-alert-warning"
-          style={{ marginBottom: '1rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <AlertTriangle size={18} />
-            <span>
-              Estás consultando la programación histórica de <strong>{selectedPeriodo.nombre}</strong> en modo <strong>solo lectura</strong>. Puedes filtrar cursos, revisar el avance y exportar a Excel.
-            </span>
-          </div>
-          {periodos.some(p => p.vigente || p.estado === 'VIGENTE') && (
-            <button
-              type="button"
-              className="pc-btn pc-btn-secondary"
-              style={{ padding: '0.3rem 0.7rem', fontSize: '0.8rem' }}
-              onClick={() => {
-                const vig = periodos.find(p => p.vigente || p.estado === 'VIGENTE')
-                if (vig) setSelectedPeriodoId(String(vig.id))
-              }}
-            >
-              Volver al período vigente
-            </button>
-          )}
-        </div>
-      )}
-
-      {!loading && !selectedPeriodo ? (
+      {/* Sin período vigente: guiar al usuario a crear/activar uno */}
+      {periodosCargados && !selectedPeriodo ? (
         <div
           className="pc-panel"
           style={{
-            textAlign: 'center',
-            padding: '3rem 1.5rem',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
-            gap: '0.75rem',
+            justifyContent: 'center',
+            textAlign: 'center',
+            padding: '3rem 1.5rem',
+            gap: '0.85rem'
           }}
         >
-          <CalendarDays size={44} style={{ color: '#64748b' }} />
-          <h3 style={{ margin: 0, fontSize: '1.15rem' }}>No hay un período académico vigente</h3>
-          <p style={{ margin: 0, color: '#94a3b8', maxWidth: '520px', fontSize: '0.92rem' }}>
+          <div
+            style={{
+              width: '56px',
+              height: '56px',
+              borderRadius: '14px',
+              background: '#eff6ff',
+              color: '#2563eb',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center'
+            }}
+          >
+            <CalendarDays size={28} />
+          </div>
+          <h3 className="pc-panel-title" style={{ margin: 0 }}>
+            No hay un período académico vigente
+          </h3>
+          <p className="pc-panel-desc" style={{ maxWidth: '460px', margin: 0 }}>
             {isAdmin
-              ? 'Para gestionar cohortes o generar una nueva programación, crea un período vigente en Períodos Académicos. También puedes seleccionar un período histórico arriba para consultarlo en modo solo lectura.'
-              : 'Actualmente no existe un período académico vigente. Puedes seleccionar un período histórico arriba para consultar programaciones anteriores.'}
+              ? 'Por favor crea un período académico (o activa uno existente) para configurar las cohortes y generar la programación académica.'
+              : 'Actualmente no hay un período académico vigente. Comunícate con el administrador para activar uno.'}
           </p>
+          {isAdmin && onNavigateToPeriodos && (
+            <button
+              type="button"
+              className="pc-btn pc-btn-primary"
+              style={{ marginTop: '0.4rem' }}
+              onClick={onNavigateToPeriodos}
+            >
+              <CalendarDays size={16} />
+              <span>Ir a Períodos Académicos</span>
+            </button>
+          )}
         </div>
       ) : (
-        <>
+      <>
       {/* 2. Barra de Pestañas */}
       <div className="pc-tabs-nav">
         {!isCoordinador && !esPeriodoHistorico && (
@@ -534,7 +512,12 @@ export default function ProgramacionCohortesView({ onShowToast, user, coordinado
       {/* 3. Contenido de las Pestañas */}
       {activeTab === 'cohortes' && (
         <div className="pc-tab-content">
-          {cohortesLoadError ? (
+          {!cohortesCargadas || (loading && allCohortes.length === 0) ? (
+            <div className="pc-panel" style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '2rem', justifyContent: 'center', color: '#475569' }}>
+              <RefreshCw size={18} className="pc-spin" />
+              <span>Cargando cohortes del período...</span>
+            </div>
+          ) : cohortesLoadError ? (
             <div className="pc-panel">
               <div className="pc-alert pc-alert-warning">
                 <AlertTriangle size={18} />
@@ -550,7 +533,7 @@ export default function ProgramacionCohortesView({ onShowToast, user, coordinado
                 <span>Reintentar consulta</span>
               </button>
             </div>
-          ) : (allCohortes.length === 0 || admisionesOpen) ? (
+          ) : allCohortes.length === 0 || admisionesOpen ? (
             <div className="pc-panel pc-admissions-panel">
               <div className="pc-panel-header">
                 <div>
@@ -559,6 +542,15 @@ export default function ProgramacionCohortesView({ onShowToast, user, coordinado
                     Seleccione los programas que recibirán estudiantes nuevos en primer semestre.
                   </p>
                 </div>
+                {allCohortes.length > 0 && (
+                  <button
+                    type="button"
+                    className="pc-btn pc-btn-secondary"
+                    onClick={() => setAdmisionesOpen(false)}
+                  >
+                    Volver al resumen
+                  </button>
+                )}
               </div>
 
               {periodoAnterior ? (
@@ -575,42 +567,29 @@ export default function ProgramacionCohortesView({ onShowToast, user, coordinado
 
               <div className="pc-admissions-list">
                 {programas.map(programa => {
-                  const jorRaw = String(programa.jornada || '').toUpperCase()
-                  const esNocturna = jorRaw === 'NOCTURNA' || String(programa.code_program || '').toUpperCase().endsWith('-NOC')
+                  const esNocturna = String(programa.jornada || '').toUpperCase() === 'NOCTURNA'
+                    || String(programa.code_program || '').toUpperCase().endsWith('-NOC')
                   return (
                     <label
                       className={`pc-admission-option ${selectedAdmissionCodes.includes(programa.code_program) ? 'selected' : ''}`}
                       key={programa.code_program}
-                      style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}
                     >
-                      <span style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
-                        <input
-                          type="checkbox"
-                          checked={selectedAdmissionCodes.includes(programa.code_program)}
-                          onChange={(event) => {
-                            setSelectedAdmissionCodes(previous => event.target.checked
-                              ? [...previous, programa.code_program]
-                              : previous.filter(code => code !== programa.code_program)
-                            )
-                          }}
-                        />
-                        <span>
-                          {programa.name_program}{' '}
-                          <small style={{ color: '#64748b', fontWeight: 500 }}>({programa.code_program})</small>
-                        </span>
-                      </span>
-                      <span
-                        style={{
-                          fontSize: '0.72rem',
-                          fontWeight: 700,
-                          padding: '0.15rem 0.5rem',
-                          borderRadius: '999px',
-                          whiteSpace: 'nowrap',
-                          backgroundColor: esNocturna ? '#312e81' : '#dbeafe',
-                          color: esNocturna ? '#e0e7ff' : '#1d4ed8',
+                      <input
+                        type="checkbox"
+                        checked={selectedAdmissionCodes.includes(programa.code_program)}
+                        onChange={(event) => {
+                          setSelectedAdmissionCodes(previous => event.target.checked
+                            ? [...previous, programa.code_program]
+                            : previous.filter(code => code !== programa.code_program)
+                          )
                         }}
+                      />
+                      <span style={{ flex: 1 }}>{programa.name_program}</span>
+                      <span
+                        className={`pc-badge ${esNocturna ? 'pc-badge-purple' : 'pc-badge-blue'}`}
+                        style={{ flexShrink: 0 }}
                       >
-                        {esNocturna ? 'Nocturna (NOC)' : 'Diurna (DIU)'}
+                        {esNocturna ? 'Nocturna' : 'Diurna'}
                       </span>
                     </label>
                   )
@@ -651,20 +630,20 @@ export default function ProgramacionCohortesView({ onShowToast, user, coordinado
                   <h3 className="pc-panel-title">Cohortes de {selectedPeriodo?.nombre}</h3>
                   <p className="pc-panel-desc">Resumen de las cohortes activas por programa.</p>
                 </div>
-                <div style={{ display: 'flex', gap: '0.55rem', flexWrap: 'wrap' }}>
+                <div className="pc-actions-row">
                   <button
                     type="button"
                     className="pc-btn pc-btn-secondary"
                     onClick={() => {
-                      const conPrimerSemestre = [...new Set(
-                        allCohortes.filter(c => c.semestre === 1).map(c => c.codeProgram)
-                      )]
-                      setSelectedAdmissionCodes(conPrimerSemestre)
+                      const conPrimerSemestre = allCohortes
+                        .filter(c => c.semestre === 1)
+                        .map(c => c.codeProgram)
+                      setSelectedAdmissionCodes([...new Set(conPrimerSemestre)])
                       setAdmisionesOpen(true)
                     }}
                   >
                     <Sparkles size={16} />
-                    <span>Volver a admisiones</span>
+                    <span>Admisiones</span>
                   </button>
                   <button
                     type="button"
@@ -672,7 +651,7 @@ export default function ProgramacionCohortesView({ onShowToast, user, coordinado
                     onClick={() => setCohortesConfigOpen(true)}
                   >
                     <Layers size={16} />
-                    <span>Gestión de cohortes</span>
+                    <span>Configuración de cohortes</span>
                   </button>
                 </div>
               </div>
@@ -1017,7 +996,7 @@ export default function ProgramacionCohortesView({ onShowToast, user, coordinado
           </div>
         </div>
       )}
-        </>
+      </>
       )}
     </div>
   )

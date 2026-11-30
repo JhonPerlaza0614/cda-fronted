@@ -202,7 +202,8 @@ export default function AsignacionDocenteView({
   // (al coordinador `programas` le llega solo con el suyo).
   programasTodos = null,
   pensumList = [],
-  onShowToast
+  onShowToast,
+  onNavigateToPeriodos
 }) {
   // 1. Estado de selección de Programa y Período
   // HU-016 criterio 6: el coordinador solo ve su programa; sin programa asignado no se toma otro.
@@ -1096,6 +1097,7 @@ export default function AsignacionDocenteView({
 
   const soloPendientes = filtroDocentes === 'SIN_DOCENTE'
   const coordinadorSinPrograma = isCoordinador && !coordinadorPerfil?.code_program
+  const sinPeriodoVigente = !periodosCargando && !errorCarga && !periodoActivo
   const cargandoVista = periodosCargando || loading
   // HU-016: el programa del coordinador no tiene versión en la jornada elegida
   const sinProgramaEnJornada = Boolean(programaBase) && programasVisibles.length === 0
@@ -1151,20 +1153,53 @@ export default function AsignacionDocenteView({
         </div>
       )}
 
-      {/* Sin período académico vigente */}
-      {!coordinadorSinPrograma && !periodosCargando && !periodoActivo && (
-        <div className="asig-doc-estado-vacio">
-          <CalendarDays size={40} className="asig-doc-estado-icono" />
-          <h3>No hay un período académico vigente</h3>
-          <p style={{ margin: '0.4rem 0 0', color: '#94a3b8', maxWidth: '500px' }}>
+      {/* Sin período vigente */}
+      {!coordinadorSinPrograma && sinPeriodoVigente && (
+        <div
+          className="asig-doc-estado-vacio"
+          style={{
+            background: '#ffffff',
+            border: '1px solid #cbd5e1',
+            borderRadius: '12px',
+            padding: '3rem 1.5rem',
+            gap: '0.75rem'
+          }}
+        >
+          <div
+            style={{
+              width: '56px',
+              height: '56px',
+              borderRadius: '14px',
+              background: '#eff6ff',
+              color: '#2563eb',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center'
+            }}
+          >
+            <CalendarDays size={28} />
+          </div>
+          <h3 style={{ margin: 0 }}>No hay un período académico vigente</h3>
+          <p style={{ margin: 0, maxWidth: '460px', color: '#64748b' }}>
             {isAdmin
-              ? 'Crea y activa un período en el módulo de Períodos Académicos para habilitar la asignación docente.'
-              : 'La asignación docente se habilita únicamente cuando existe un período académico vigente. Contacta al administrador.'}
+              ? 'Por favor crea un período académico (o activa uno existente) para asignar docentes a los cursos.'
+              : 'Actualmente no hay un período académico vigente. Comunícate con el administrador para activar uno.'}
           </p>
+          {isAdmin && onNavigateToPeriodos && (
+            <button
+              type="button"
+              className="btn-primary"
+              style={{ marginTop: '0.4rem', display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}
+              onClick={onNavigateToPeriodos}
+            >
+              <CalendarDays size={16} />
+              <span>Ir a Períodos Académicos</span>
+            </button>
+          )}
         </div>
       )}
 
-      {!coordinadorSinPrograma && periodoActivo && (<>
+      {!coordinadorSinPrograma && !sinPeriodoVigente && (<>
         {/* 2. Barra de filtros de HU-016: la jornada decide qué programa se muestra debajo */}
         <div className="asig-doc-filtros-bar">
           {!isCoordinador && (
