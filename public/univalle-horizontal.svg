@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="424" height="52" version="1.1" viewBox="0 0 3560 436" xmlns="http://www.w3.org/2000/svg">
+  <rect width="439" height="436" fill="#C20E1A"/>
+  <path d="m5 5v152a133.5 133.5 0 0 0 66.75 115.62 133.5 133.5 0 0 0 133.5 0 133.5 133.5 0 0 0 66.75-115.62v-152z" fill="#FFFFFF" stroke="#C20E1A" stroke-width="10"/>
+  <polygon transform="matrix(2.8743 0 0 2.742 143.28 147.88)" points="100 0 50 100 0 0" fill="#FFFFFF" stroke="#C20E1A" stroke-width="3.562"/>
+  <text
+    x="580"
+    y="358"
+    fill="#C20E1A"
+    font-family="'Helvetica Neue', Helvetica, Arial, sans-serif"
+    font-size="292"
+    font-weight="700"
+    textLength="2950"
+    lengthAdjust="spacing"
+  >Universidad del Valle</text>
+  <rect x="580" y="404" width="2950" height="32" fill="#C20E1A"/>
+</svg>

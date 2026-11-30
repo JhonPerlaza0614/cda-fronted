@@ -331,7 +331,31 @@ export default function EditarPerfilDocente({ docente, onCancel, onSaved, onShow
                         })
                     )}
                 </div>
-                <span className="form-hint">Puedes seleccionar una o varias unidades académicas a las que perteneces.</span>
+                {form.codigosEscuelas.length === 0 ? (
+                    <div
+                        role="alert"
+                        style={{
+                            marginTop: '0.45rem',
+                            padding: '0.55rem 0.75rem',
+                            borderRadius: '8px',
+                            background: '#fffbeb',
+                            border: '1px solid #f59e0b',
+                            color: '#92400e',
+                            fontSize: '0.8rem',
+                            display: 'flex',
+                            alignItems: 'flex-start',
+                            gap: '0.45rem',
+                            lineHeight: 1.4,
+                        }}
+                    >
+                        <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: '0.1rem', color: '#d97706' }} />
+                        <span>
+                            <strong>Muy importante:</strong> selecciona al menos una escuela (unidad académica). Sin escuelas registradas, los coordinadores podrían no encontrarte al filtrar docentes para asignarte cursos.
+                        </span>
+                    </div>
+                ) : (
+                    <span className="form-hint">Puedes seleccionar una o varias unidades académicas a las que perteneces.</span>
+                )}
             </div>
 
             <div className="form-group">
@@ -410,9 +434,14 @@ export default function EditarPerfilDocente({ docente, onCancel, onSaved, onShow
 
             {confirmacion === 'guardar' && (
                 <ConfirmModal
-                    titulo="Guardar cambios"
-                    mensaje="¿Deseas guardar los cambios de tu perfil?"
-                    textoConfirmar="Sí, guardar"
+                    titulo={form.codigosEscuelas.length === 0 ? 'Guardar sin escuelas asignadas' : 'Guardar cambios'}
+                    mensaje={
+                        form.codigosEscuelas.length === 0
+                            ? 'No has seleccionado ninguna escuela (unidad académica). Es muy necesario registrar al menos una para que los coordinadores te ubiquen en la programación académica. ¿Seguro que deseas guardar sin escuelas?'
+                            : '¿Deseas guardar los cambios de tu perfil?'
+                    }
+                    textoConfirmar={form.codigosEscuelas.length === 0 ? 'Guardar de todas formas' : 'Sí, guardar'}
+                    peligro={form.codigosEscuelas.length === 0}
                     procesando={procesando}
                     onConfirmar={confirmarGuardar}
                     onCancelar={cerrarConfirmacion}

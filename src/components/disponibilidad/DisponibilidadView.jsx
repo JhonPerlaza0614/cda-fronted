@@ -384,9 +384,9 @@ export default function DisponibilidadView({ docenteId = null, docenteNombre = n
       dayKeys.push(key)
     }
     const next = new Set(selectedRef.current)
-    const allSelected = dayKeys.length > 0 && dayKeys.every((key) => next.has(key))
+    const hasAnySelected = dayKeys.some((key) => next.has(key))
     for (const key of dayKeys) {
-      if (allSelected) next.delete(key)
+      if (hasAnySelected) next.delete(key)
       else next.add(key)
     }
     replaceSelection(next)
@@ -684,11 +684,23 @@ export default function DisponibilidadView({ docenteId = null, docenteNombre = n
 
             <div className="availability-table-scroll">
               <table className="availability-table">
-                <thead><tr><th className="availability-time-heading" scope="col">FRANJA</th>{DAYS.map((day) => <th key={day.id} scope="col"><span className="availability-day-short">{day.short}</span><span className="availability-day-name">{day.label}</span>{canEdit && (
-                  <button type="button" className="availability-day-select-button" onClick={() => selectDay(day)} disabled={saving} aria-label={`Seleccionar todo el ${day.label.toLowerCase()}`} title={`Seleccionar todo el ${day.label.toLowerCase()}`}>
-                    <span className="availability-day-select-long">Seleccionar todo</span><span className="availability-day-select-short" aria-hidden="true">Todo</span>
-                  </button>
-                )}</th>)}</tr></thead>
+                <thead><tr><th className="availability-time-heading" scope="col">FRANJA</th>{DAYS.map((day) => {
+                  const hasAnyInDay = SLOTS.some((slot) => {
+                    if (isBlockedSlot(day.id, slot)) return false
+                    const key = slotKey(day.id, slot)
+                    if (!isEditing && savedSlots.has(key)) return false
+                    return selectedSlots.has(key)
+                  })
+                  const dayBtnLabel = hasAnyInDay ? 'Deseleccionar todo' : 'Seleccionar todo'
+                  const dayBtnShort = hasAnyInDay ? 'Quitar' : 'Todo'
+                  return (
+                    <th key={day.id} scope="col"><span className="availability-day-short">{day.short}</span><span className="availability-day-name">{day.label}</span>{canEdit && (
+                      <button type="button" className="availability-day-select-button" onClick={() => selectDay(day)} disabled={saving} aria-label={`${dayBtnLabel} el ${day.label.toLowerCase()}`} title={`${dayBtnLabel} el ${day.label.toLowerCase()}`}>
+                        <span className="availability-day-select-long">{dayBtnLabel}</span><span className="availability-day-select-short" aria-hidden="true">{dayBtnShort}</span>
+                      </button>
+                    )}</th>
+                  )
+                })}</tr></thead>
                 <tbody>{SLOTS.map((slot) => {
                   const isHourStart = slot % 2 === 0
                   return <tr key={slot} className={isHourStart ? 'availability-hour-start' : 'availability-half-hour-row'}>
@@ -726,11 +738,17 @@ export default function DisponibilidadView({ docenteId = null, docenteNombre = n
                       <X size={17} /> Cancelar edición
                     </button>
                   )}
-                  <button type="button" className="availability-clear-button availability-select-all-button" onClick={handleSelectAll} disabled={saving}>
-                    <CheckCheck size={17} /> Seleccionar todo
-                  </button>
-                  <button type="button" className="availability-clear-button" onClick={handleDeselectAll} disabled={!selectedSlots.size || saving}>
-                    <X size={17} /> Deseleccionar todo
+                  <button
+                    type="button"
+                    className={`availability-clear-button${selectedSlots.size === 0 ? ' availability-select-all-button' : ''}`}
+                    onClick={selectedSlots.size > 0 ? handleDeselectAll : handleSelectAll}
+                    disabled={saving}
+                  >
+                    {selectedSlots.size > 0 ? (
+                      <><X size={17} /> Deseleccionar todo</>
+                    ) : (
+                      <><CheckCheck size={17} /> Seleccionar todo</>
+                    )}
                   </button>
                   <button type="button" className="availability-clear-button" onClick={clearSelection} disabled={(!selectedSlots.size && !hasSavedSchedule) || saving}>
                     <Eraser size={17} /> Limpiar selección

@@ -1,7 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react'
 import ManualViewer from '../manuals/ManualViewer'
 import {
-  GraduationCap,
   BookOpen,
   Library,
   LogOut,
@@ -51,8 +50,25 @@ export default function Navbar({ activeTab, setActiveTab, isConnected, user, onL
   const [gestionOpen, setGestionOpen] = useState(false)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
 
+  const navbarRef = useRef(null)
   const gestionRef = useRef(null)
   const userMenuRef = useRef(null)
+
+  useEffect(() => {
+    const el = navbarRef.current
+    if (!el) return
+    const updateHeight = () => {
+      document.documentElement.style.setProperty('--navbar-height', `${Math.ceil(el.getBoundingClientRect().height)}px`)
+    }
+    updateHeight()
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(updateHeight)
+      observer.observe(el)
+      return () => observer.disconnect()
+    }
+    window.addEventListener('resize', updateHeight)
+    return () => window.removeEventListener('resize', updateHeight)
+  }, [])
 
   const rol = Number(user?.rol ?? 1) // 1: Admin, 2: Coordinador, 3: Docente
   const isAdmin = rol === 1
@@ -112,18 +128,21 @@ export default function Navbar({ activeTab, setActiveTab, isConnected, user, onL
         onClose={() => setShowManual(false)}
       />
 
-      <header className="navbar">
+      <header ref={navbarRef} className="navbar">
         {/* Nivel superior: Marca institucional y menú de usuario */}
         <div className="navbar-top-bar">
           <div className="navbar-top-container">
-            <div className="navbar-brand" onClick={() => navigateTo('inicio')} title="Coordinación y Dirección Académica">
-              <div className="brand-icon-bg">
-                <GraduationCap size={24} className="brand-icon" />
-              </div>
+            <div className="navbar-brand" onClick={() => navigateTo('inicio')} title="Universidad del Valle · Coordinación y Disponibilidad Académica">
+              <img
+                src="/univalle-horizontal.svg"
+                alt="Universidad del Valle"
+                className="brand-univalle-horizontal"
+              />
+              <span className="brand-divider" aria-hidden="true" />
               <div className="brand-text">
-                <span className="brand-title">Coordinación y Dirección Académica</span>
+                <span className="brand-title">Coordinación y Disponibilidad Académica</span>
                 <span className="brand-subtitle">
-                  Pensum Académico Universitario
+                  Sede Palmira
                   <span
                     className={`brand-status-dot ${isConnected ? 'online' : 'offline'}`}
                     title={isConnected ? 'Conectado al servidor' : 'Sin conexión'}

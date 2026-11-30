@@ -706,9 +706,33 @@ export default function ProgramasView({
                         })
                     )}
                   </div>
-                  <small className="form-hint">
-                    Determina qué electivas profesionales podrá programar el coordinador para este programa.
-                  </small>
+                  {codigosEscuelas.length === 0 && !loadingEscuelas ? (
+                    <div
+                      role="alert"
+                      style={{
+                        marginTop: '0.45rem',
+                        padding: '0.5rem 0.7rem',
+                        borderRadius: '8px',
+                        background: '#fffbeb',
+                        border: '1px solid #f59e0b',
+                        color: '#92400e',
+                        fontSize: '0.78rem',
+                        display: 'flex',
+                        alignItems: 'flex-start',
+                        gap: '0.45rem',
+                        lineHeight: 1.4,
+                      }}
+                    >
+                      <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: '0.1rem', color: '#d97706' }} />
+                      <span>
+                        <strong>Importante:</strong> es muy recomendable seleccionar al menos una escuela. Sin escuelas asignadas, el coordinador verá las electivas de toda la facultad en vez de solo las de este programa.
+                      </span>
+                    </div>
+                  ) : (
+                    <small className="form-hint">
+                      Determina qué electivas profesionales podrá programar el coordinador para este programa.
+                    </small>
+                  )}
                 </div>
               </div>
 
