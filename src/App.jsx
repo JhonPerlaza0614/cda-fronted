@@ -1,20 +1,5 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react'
+import React, { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react'
 import Navbar from './components/layout/Navbar'
-import PensumView from './components/pensum/PensumView'
-import ProgramasView from './components/programas/ProgramasView'
-import ProgramasCoordinadoresView from './components/programas/ProgramasCoordinadoresView'
-import AsignaturasView from './components/asignaturas/AsignaturasView'
-import AsociacionesDocentesView from './components/asociaciones/AsociacionesDocentesView'
-import BitacoraView from './components/bitacora/BitacoraView'
-import PlantillaView from './components/plantilla/PlantillaView'
-import PeriodosView from './components/periodos/PeriodosView'
-import ProgramacionCohortesView from './components/programacion/ProgramacionCohortesView'
-import AsignacionDocenteView from './components/asignacion/AsignacionDocenteView'
-import DedicatedInProgressView from './components/layout/DedicatedInProgressView'
-import MiPerfilView from './components/perfil/MiPerfilView'
-import DisponibilidadView from './components/disponibilidad/DisponibilidadView'
-import MisCursosView from './components/misCursos/MisCursosView'
-import SqlSetupModal from './components/layout/SqlSetupModal'
 import Toast from './components/layout/Toast'
 import {
   getProgramas,
@@ -23,9 +8,26 @@ import {
   getPeriodos,
   checkDatabaseHealth
 } from './services/academicService'
-import { getMiPerfilCoordinador } from './services/docenteService'
+import { getMiPerfil, getMiPerfilCoordinador } from './services/docenteService'
 import { AlertCircle, Database, RefreshCw } from 'lucide-react'
 import './App.css'
+
+// Carga diferida por módulo (code-splitting) para reducir drásticamente el bundle inicial
+const PensumView = lazy(() => import('./components/pensum/PensumView'))
+const ProgramasView = lazy(() => import('./components/programas/ProgramasView'))
+const ProgramasCoordinadoresView = lazy(() => import('./components/programas/ProgramasCoordinadoresView'))
+const AsignaturasView = lazy(() => import('./components/asignaturas/AsignaturasView'))
+const AsociacionesDocentesView = lazy(() => import('./components/asociaciones/AsociacionesDocentesView'))
+const BitacoraView = lazy(() => import('./components/bitacora/BitacoraView'))
+const PlantillaView = lazy(() => import('./components/plantilla/PlantillaView'))
+const PeriodosView = lazy(() => import('./components/periodos/PeriodosView'))
+const ProgramacionCohortesView = lazy(() => import('./components/programacion/ProgramacionCohortesView'))
+const AsignacionDocenteView = lazy(() => import('./components/asignacion/AsignacionDocenteView'))
+const DedicatedInProgressView = lazy(() => import('./components/layout/DedicatedInProgressView'))
+const MiPerfilView = lazy(() => import('./components/perfil/MiPerfilView'))
+const DisponibilidadView = lazy(() => import('./components/disponibilidad/DisponibilidadView'))
+const MisCursosView = lazy(() => import('./components/misCursos/MisCursosView'))
+const SqlSetupModal = lazy(() => import('./components/layout/SqlSetupModal'))
 
 // Si el backend ya trae nombre y créditos (lo normal) no se vuelve a cruzar nada en el navegador;
 // solo se completa cuando la fila viene del fallback de Supabase sin esos campos.
@@ -59,6 +61,8 @@ export default function App({ user, onLogout }) {
   const [programaCoordinadorCode, setProgramaCoordinadorCode] = useState(null)
   // Docente seleccionado desde Plantilla para el registro administrativo de disponibilidad.
   const [docenteDisponibilidadSeleccionado, setDocenteDisponibilidadSeleccionado] = useState(null)
+  // Onboarding docente: si le faltan celular, dirección, escuelas o correo personal al ingresar
+  const [onboardingDocente, setOnboardingDocente] = useState(false)
 
   const [loading, setLoading] = useState(!isDocente)
   const [initialError, setInitialError] = useState(null)
@@ -143,6 +147,28 @@ export default function App({ user, onLogout }) {
     loadData()
   }, [loadData])
 
+  // Si ingresa un docente con perfil incompleto, lo guiamos a terminar de configurarlo
+  useEffect(() => {
+    if (!isDocente) return
+    let cancelled = false
+    getMiPerfil()
+      .then((perfil) => {
+        if (cancelled || !perfil) return
+        const faltanEscuelas = !Array.isArray(perfil.escuelas) || perfil.escuelas.length === 0
+        const incompleto =
+          !String(perfil.celular || '').trim() ||
+          !String(perfil.direccion || '').trim() ||
+          !String(perfil.correo_personal || '').trim() ||
+          faltanEscuelas
+        if (incompleto) {
+          setOnboardingDocente(true)
+          setActiveTab('mi-perfil')
+        }
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [isDocente, user?.email])
+
   const handleGestionarCoordinador = (code) => {
     setProgramaCoordinadorCode(code)
     setActiveTab('programas')
@@ -221,7 +247,12 @@ export default function App({ user, onLogout }) {
             <p>Conectando con el sistema y cargando mallas curriculares...</p>
           </div>
         ) : (
-          <>
+          <Suspense fallback={
+            <div className="loading-state-container">
+              <div className="spinner"></div>
+              <p>Cargando módulo...</p>
+            </div>
+          }>
             {/* Pantalla de bienvenida institucional "Bienvenido a CDA" */}
             {(activeTab === 'inicio' || activeTab === 'docente_portal' || activeTab === 'coordinador_portal') && (
               <DedicatedInProgressView
@@ -354,18 +385,27 @@ export default function App({ user, onLogout }) {
               <MiPerfilView
                 user={user}
                 onShowToast={showToast}
+                onboardingDocente={onboardingDocente}
+                onFinishOnboarding={() => {
+                  setOnboardingDocente(false)
+                  setActiveTab('inicio')
+                }}
               />
             )}
-          </>
+          </Suspense>
         )}
       </main>
 
       {/* Modal de Configuración SQL */}
-      <SqlSetupModal
-        isOpen={isSqlModalOpen}
-        onClose={() => setIsSqlModalOpen(false)}
-        onRefreshData={() => loadData(true)}
-      />
+      {isSqlModalOpen && (
+        <Suspense fallback={null}>
+          <SqlSetupModal
+            isOpen={isSqlModalOpen}
+            onClose={() => setIsSqlModalOpen(false)}
+            onRefreshData={() => loadData(true)}
+          />
+        </Suspense>
+      )}
 
       {/* Notificaciones flotantes (Toast) */}
       {toast && (

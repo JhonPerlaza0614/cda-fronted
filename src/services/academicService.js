@@ -182,6 +182,23 @@ export async function createPrograma(programa) {
   }
 }
 
+export async function getEscuelasDePrograma(code_program) {
+  try {
+    const data = await requestBackend(`/programas/${encodeURIComponent(code_program)}/escuelas`)
+    return Array.isArray(data) ? data : []
+  } catch (err) {
+    console.warn('No se pudieron cargar las escuelas del programa:', err.message)
+    return []
+  }
+}
+
+export async function actualizarEscuelasDePrograma(code_program, codigos_escuelas) {
+  return await requestBackend(`/programas/${encodeURIComponent(code_program)}/escuelas`, {
+    method: 'PUT',
+    body: JSON.stringify({ codigos_escuelas: Array.isArray(codigos_escuelas) ? codigos_escuelas : [] }),
+  })
+}
+
 export async function updatePrograma(code_program, changes) {
   try {
     const payload = {}

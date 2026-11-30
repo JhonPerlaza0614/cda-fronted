@@ -12,6 +12,8 @@ import {
 import { formatearFecha, formatearFechaHora } from '../../utils/formatoFechas'
 import EliminarPeriodoModal from './EliminarPeriodoModal'
 
+const URL_CONSULTA_RESOLUCIONES = 'https://registro.univalle.edu.co/'
+
 const emptyForm = {
   nombre: '',
   numeroResolucion: '',
@@ -63,14 +65,46 @@ const dateFields = [
   ['fechaCancelacionFin', 'Fin de cancelaciones'],
 ]
 
+const MESES_PERIODO = [
+  'Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun',
+  'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic',
+]
+
+const ANIOS_PERIODO = Array.from({ length: 11 }, (_, idx) => String(new Date().getFullYear() - 2 + idx))
+
+function parseNombrePeriodo(nombre) {
+  const m = String(nombre || '').trim().match(/^([A-Za-zÁÉÍÓÚáéíóú]{3,})[\s-]+([A-Za-zÁÉÍÓÚáéíóú]{3,})[\s-]+(\d{4})$/)
+  if (m) {
+    const norm = (s) => s.charAt(0).toUpperCase() + s.slice(1, 3).toLowerCase()
+    const m1 = norm(m[1])
+    const m2 = norm(m[2])
+    if (MESES_PERIODO.includes(m1) && MESES_PERIODO.includes(m2)) {
+      return { mesInicio: m1, mesFin: m2, anio: m[3] }
+    }
+  }
+  const year = String(new Date().getFullYear())
+  return { mesInicio: 'Feb', mesFin: 'Jul', anio: year }
+}
+
 function PeriodoForm({ initialValue, onCancel, onSaved, onShowToast }) {
-  const [form, setForm] = useState(initialValue || emptyForm)
+  const initialParsed = parseNombrePeriodo(initialValue?.nombre)
+  const [mesInicio, setMesInicio] = useState(initialParsed.mesInicio)
+  const [mesFin, setMesFin] = useState(initialParsed.mesFin)
+  const [anio, setAnio] = useState(initialParsed.anio)
+  const [form, setForm] = useState(() => ({
+    ...(initialValue || emptyForm),
+    nombre: initialValue?.nombre || `${initialParsed.mesInicio}-${initialParsed.mesFin} ${initialParsed.anio}`,
+  }))
   const [saving, setSaving] = useState(false)
   const [extrayendoPdf, setExtrayendoPdf] = useState(false)
   const [pdfUrl, setPdfUrl] = useState(initialValue?.enlaceResolucion || '')
   const [advertenciasPdf, setAdvertenciasPdf] = useState([])
   const pdfInputRef = useRef(null)
   const isEditing = Boolean(initialValue?.id)
+
+  useEffect(() => {
+    setForm((current) => ({ ...current, nombre: `${mesInicio}-${mesFin} ${anio}` }))
+  }, [mesInicio, mesFin, anio])
 
   useEffect(() => {
     if (form.plazoDocenteInicio && !form.plazoDocenteFin) {
@@ -140,6 +174,18 @@ function PeriodoForm({ initialValue, onCancel, onSaved, onShowToast }) {
 
   const submit = async (event) => {
     event.preventDefault()
+    if (!form.plazoCoordinadorFin) {
+      onShowToast('El fin del plazo de coordinadores es obligatorio', 'warning')
+      return
+    }
+    if (form.plazoDocenteFin && new Date(form.plazoCoordinadorFin) <= new Date(form.plazoDocenteFin)) {
+      onShowToast('El fin del plazo de coordinadores debe ser posterior al fin del plazo docente', 'warning')
+      return
+    }
+    if (form.plazoCoordinadorInicio && new Date(form.plazoCoordinadorFin) <= new Date(form.plazoCoordinadorInicio)) {
+      onShowToast('El fin del plazo de coordinadores debe ser posterior a su inicio', 'warning')
+      return
+    }
     if (!window.confirm('¿La información es correcta?')) return
     setSaving(true)
     try {
@@ -224,16 +270,93 @@ function PeriodoForm({ initialValue, onCancel, onSaved, onShowToast }) {
       </div>
 
       <div className="periodo-form-grid">
-        <label>Nombre del período<input required maxLength={20} value={form.nombre} onChange={(e) => setField('nombre', e.target.value)} /></label>
-        <label>Número de resolución<input required value={form.numeroResolucion} onChange={(e) => setField('numeroResolucion', e.target.value)} /></label>
+        <div className="periodo-form-wide" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.75rem', alignItems: 'end' }}>
+          <label>
+            Mes inicio *
+            <select
+              required
+              value={mesInicio}
+              onChange={(e) => setMesInicio(e.target.value)}
+              style={{ background: '#111827', border: '1px solid #4b5563', borderRadius: '6px', color: '#f9fafb', padding: '.65rem' }}
+            >
+              {MESES_PERIODO.map((m) => <option key={m} value={m}>{m}</option>)}
+            </select>
+          </label>
+          <label>
+            Mes final *
+            <select
+              required
+              value={mesFin}
+              onChange={(e) => setMesFin(e.target.value)}
+              style={{ background: '#111827', border: '1px solid #4b5563', borderRadius: '6px', color: '#f9fafb', padding: '.65rem' }}
+            >
+              {MESES_PERIODO.map((m) => <option key={m} value={m}>{m}</option>)}
+            </select>
+          </label>
+          <label>
+            Año *
+            <select
+              required
+              value={anio}
+              onChange={(e) => setAnio(e.target.value)}
+              style={{ background: '#111827', border: '1px solid #4b5563', borderRadius: '6px', color: '#f9fafb', padding: '.65rem' }}
+            >
+              {!ANIOS_PERIODO.includes(anio) && <option value={anio}>{anio}</option>}
+              {ANIOS_PERIODO.map((a) => <option key={a} value={a}>{a}</option>)}
+            </select>
+          </label>
+          <label>
+            Nombre resultante
+            <input readOnly value={form.nombre} placeholder="Ej: Feb-Jul 2027" style={{ opacity: 0.85, fontWeight: 700 }} />
+          </label>
+        </div>
+        <label>Número de resolución *<input required placeholder="Ej: RES-161-2026" value={form.numeroResolucion} onChange={(e) => setField('numeroResolucion', e.target.value)} /></label>
         {dateFields.map(([key, label]) => (
-          <label key={key}>{label}<input required type="date" value={form[key]} onChange={(e) => setField(key, e.target.value)} /></label>
+          <label key={key}>{label} *<input required type="date" value={form[key]} onChange={(e) => setField(key, e.target.value)} /></label>
         ))}
-        <label>Inicio plazo docente<input required type="datetime-local" value={form.plazoDocenteInicio} onChange={(e) => setField('plazoDocenteInicio', e.target.value)} /></label>
-        <label>Fin plazo docente<input required type="datetime-local" value={form.plazoDocenteFin} onChange={(e) => setField('plazoDocenteFin', e.target.value)} /></label>
+        <label>Inicio plazo docente *<input required type="datetime-local" value={form.plazoDocenteInicio} onChange={(e) => setField('plazoDocenteInicio', e.target.value)} /></label>
+        <label>Fin plazo docente *<input required type="datetime-local" value={form.plazoDocenteFin} onChange={(e) => setField('plazoDocenteFin', e.target.value)} /></label>
         <label>Inicio plazo coordinadores (opcional)<input type="datetime-local" value={form.plazoCoordinadorInicio} onChange={(e) => setField('plazoCoordinadorInicio', e.target.value)} /></label>
-        <label>Fin plazo coordinadores (opcional)<input type="datetime-local" value={form.plazoCoordinadorFin} onChange={(e) => setField('plazoCoordinadorFin', e.target.value)} /></label>
-        <label className="periodo-form-wide">Enlace a la resolución<input type="url" placeholder="https://..." value={form.enlaceResolucion} onChange={(e) => setField('enlaceResolucion', e.target.value)} /></label>
+        <label>
+          Fin plazo coordinadores *
+          <input
+            required
+            type="datetime-local"
+            min={form.plazoDocenteFin || undefined}
+            value={form.plazoCoordinadorFin}
+            onChange={(e) => setField('plazoCoordinadorFin', e.target.value)}
+          />
+          <small style={{ color: '#94a3b8', fontSize: '0.75rem', fontWeight: 400 }}>
+            Obligatorio. Debe ser posterior al fin del plazo docente.
+          </small>
+        </label>
+        <div className="periodo-form-wide" style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+            <label htmlFor="periodo-enlace-resolucion" style={{ margin: 0 }}>
+              Enlace a la resolución (opcional)
+            </label>
+            <a
+              href={URL_CONSULTA_RESOLUCIONES}
+              target="_blank"
+              rel="noreferrer"
+              className="btn-secondary btn-sm"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', textDecoration: 'none', fontSize: '0.8rem', padding: '0.3rem 0.65rem' }}
+            >
+              <ExternalLink size={14} />
+              Consultar resoluciones en Univalle
+            </a>
+          </div>
+          <input
+            id="periodo-enlace-resolucion"
+            type="url"
+            placeholder="Ej: https://registro.univalle.edu.co/resolucion.pdf"
+            value={form.enlaceResolucion}
+            onChange={(e) => setField('enlaceResolucion', e.target.value)}
+          />
+          <small style={{ color: '#94a3b8', fontSize: '0.78rem' }}>
+            Opcional. Si el enlace aún no está disponible, puedes dejarlo vacío y agregarlo después desde el detalle del período.
+          </small>
+        </div>
       </div>
       <div className="periodo-form-actions">
         <button type="button" className="btn-secondary" onClick={onCancel}><X size={16} /> Cancelar</button>
@@ -252,9 +375,27 @@ function Dato({ etiqueta, children }) {
   )
 }
 
-function DetallePeriodo({ id, periodo, puedeGestionar, onEditar, onEliminar }) {
+function DetallePeriodo({ id, periodo, puedeGestionar, onEditar, onEliminar, onActualizarEnlace }) {
   const esVigente = periodo.estado === ESTADOS_PERIODO.VIGENTE
   const esDesactivado = periodo.estado === ESTADOS_PERIODO.DESACTIVADO
+  const [editandoEnlace, setEditandoEnlace] = useState(false)
+  const [nuevoEnlace, setNuevoEnlace] = useState(periodo.enlaceResolucion || '')
+  const [guardandoEnlace, setGuardandoEnlace] = useState(false)
+
+  useEffect(() => {
+    setNuevoEnlace(periodo.enlaceResolucion || '')
+  }, [periodo.enlaceResolucion])
+
+  const guardarSoloEnlace = async (e) => {
+    e.preventDefault()
+    setGuardandoEnlace(true)
+    try {
+      await onActualizarEnlace(periodo, nuevoEnlace.trim())
+      setEditandoEnlace(false)
+    } finally {
+      setGuardandoEnlace(false)
+    }
+  }
 
   return (
     <div className="periodo-detalle" id={id}>
@@ -277,12 +418,76 @@ function DetallePeriodo({ id, periodo, puedeGestionar, onEditar, onEliminar }) {
         <Dato etiqueta="Plazo coordinadores (hora de Bogotá)">
           {periodo.plazoCoordinadorInicio && periodo.plazoCoordinadorFin
             ? `${formatearFechaHora(periodo.plazoCoordinadorInicio)} a ${formatearFechaHora(periodo.plazoCoordinadorFin)}`
-            : 'Sin plazo definido'}
+            : 'Abierto (sin fecha de cierre)'}
         </Dato>
         <Dato etiqueta="Resolución en línea">
-          {periodo.enlaceResolucion
-            ? <a href={periodo.enlaceResolucion} target="_blank" rel="noreferrer"><ExternalLink size={14} /> Abrir resolución</a>
-            : 'Sin enlace'}
+          {editandoEnlace ? (
+            <form onSubmit={guardarSoloEnlace} style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', marginTop: '0.2rem' }}>
+              <input
+                type="url"
+                placeholder="https://registro.univalle.edu.co/resolucion.pdf"
+                value={nuevoEnlace}
+                onChange={(e) => setNuevoEnlace(e.target.value)}
+                disabled={guardandoEnlace}
+                style={{ width: '100%', padding: '0.45rem 0.6rem', borderRadius: '6px', border: '1px solid #475569', background: '#0f172a', color: '#f8fafc', fontSize: '0.84rem' }}
+              />
+              <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                <button type="submit" className="btn-primary btn-sm" disabled={guardandoEnlace} style={{ padding: '0.3rem 0.65rem', fontSize: '0.8rem' }}>
+                  <Save size={13} /> {guardandoEnlace ? 'Guardando...' : 'Guardar enlace'}
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary btn-sm"
+                  disabled={guardandoEnlace}
+                  onClick={() => {
+                    setNuevoEnlace(periodo.enlaceResolucion || '')
+                    setEditandoEnlace(false)
+                  }}
+                  style={{ padding: '0.3rem 0.65rem', fontSize: '0.8rem' }}
+                >
+                  Cancelar
+                </button>
+                <a
+                  href={URL_CONSULTA_RESOLUCIONES}
+                  target="_blank"
+                  rel="noreferrer"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.78rem', color: '#93c5fd', marginLeft: 'auto' }}
+                >
+                  <ExternalLink size={13} /> Consultar en Univalle
+                </a>
+              </div>
+            </form>
+          ) : (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+              {periodo.enlaceResolucion ? (
+                <a href={periodo.enlaceResolucion} target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <ExternalLink size={14} /> Abrir resolución
+                </a>
+              ) : (
+                <span style={{ color: '#94a3b8' }}>Sin enlace (pendiente)</span>
+              )}
+              {puedeGestionar && esVigente && (
+                <button
+                  type="button"
+                  className="btn-secondary btn-sm"
+                  onClick={() => setEditandoEnlace(true)}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.78rem', padding: '0.22rem 0.55rem' }}
+                >
+                  <Link2 size={13} /> {periodo.enlaceResolucion ? 'Actualizar enlace' : 'Agregar enlace'}
+                </button>
+              )}
+              {!periodo.enlaceResolucion && (
+                <a
+                  href={URL_CONSULTA_RESOLUCIONES}
+                  target="_blank"
+                  rel="noreferrer"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.78rem', color: '#93c5fd' }}
+                >
+                  <ExternalLink size={13} /> Consultar en Univalle
+                </a>
+              )}
+            </div>
+          )}
         </Dato>
       </dl>
 
@@ -293,7 +498,7 @@ function DetallePeriodo({ id, periodo, puedeGestionar, onEditar, onEliminar }) {
   )
 }
 
-function PeriodoCard({ periodo, abierto, onToggle, puedeGestionar, onEditar, onEliminar }) {
+function PeriodoCard({ periodo, abierto, onToggle, puedeGestionar, onEditar, onEliminar, onActualizarEnlace }) {
   const esVigente = periodo.estado === ESTADOS_PERIODO.VIGENTE
   const detalleId = `periodo-detalle-${periodo.id}`
 
@@ -326,6 +531,7 @@ function PeriodoCard({ periodo, abierto, onToggle, puedeGestionar, onEditar, onE
           puedeGestionar={puedeGestionar}
           onEditar={() => onEditar(periodo)}
           onEliminar={() => onEliminar(periodo)}
+          onActualizarEnlace={onActualizarEnlace}
         />
       )}
     </article>
@@ -408,6 +614,24 @@ export default function PeriodosView({ user, onShowToast }) {
     setEliminando(false)
   }
 
+  const actualizarEnlacePeriodo = async (periodo, nuevoEnlace) => {
+    try {
+      const payload = toPayload({
+        ...fromApi(periodo),
+        enlaceResolucion: nuevoEnlace || null,
+      })
+      await updatePeriodo(periodo.id, payload)
+      await load(true)
+      onShowToast(
+        nuevoEnlace ? 'Enlace de resolución actualizado' : 'Enlace de resolución eliminado',
+        'success'
+      )
+    } catch (error) {
+      onShowToast(error.message || 'No se pudo actualizar el enlace de la resolución', 'error')
+      throw error
+    }
+  }
+
   const propsTarjeta = (periodo) => ({
     periodo,
     abierto: abiertos.includes(periodo.id),
@@ -415,6 +639,7 @@ export default function PeriodosView({ user, onShowToast }) {
     puedeGestionar: isAdmin,
     onEditar: setEditing,
     onEliminar: setAEliminar,
+    onActualizarEnlace: actualizarEnlacePeriodo,
   })
 
   if (editing) {

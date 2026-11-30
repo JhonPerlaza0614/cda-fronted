@@ -115,7 +115,13 @@ export const guardarEvaluacionDocente = (docenteId, periodoId, codeCourse, calif
         }),
     })
 
-export async function importarEvaluacionesExcel(periodoId, file) {
+export async function eliminarEvaluacionesPeriodo(periodoId) {
+    return await request(`/docentes/evaluaciones?periodoId=${encodeURIComponent(periodoId)}`, {
+        method: 'DELETE',
+    })
+}
+
+export async function importarEvaluacionesExcel(periodoId, file, signal) {
     const formData = new FormData()
     formData.append('file', file)
     let res
@@ -126,9 +132,13 @@ export async function importarEvaluacionesExcel(periodoId, file) {
                 method: 'POST',
                 headers: authHeaders(),
                 body: formData,
+                signal,
             }
         )
-    } catch {
+    } catch (err) {
+        if (err?.name === 'AbortError') {
+            throw err
+        }
         throw new ApiError('No se pudo conectar con el servidor', 0, null)
     }
 
@@ -241,4 +251,13 @@ export const habilitarAccesoExtraordinario = (docenteId, payload) =>
 
 export const revocarAccesoExtraordinario = (docenteId) =>
     request(`/admin/docentes/${docenteId}/acceso-extraordinario`, { method: 'DELETE' })
+
+// POST /api/docentes/importar-csv (solo admin): carga masiva de plantilla docente + creación de usuarios
+export async function importarDocentesCsv(file) {
+    const form = new FormData()
+    form.append('file', file)
+    const res = await rawFetch('/docentes/importar-csv', { method: 'POST', body: form })
+    if (!res.ok) throw await errorDe(res)
+    return res.json()
+}
 

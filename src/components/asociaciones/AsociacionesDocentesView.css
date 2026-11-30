@@ -489,6 +489,48 @@
   width: 95%;
 }
 
+.aso-excel-modal-wide {
+  max-width: 1040px;
+}
+
+.aso-excel-result-split {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) 1fr;
+  gap: 0.9rem;
+  align-items: stretch;
+}
+
+.aso-excel-result-split .aso-excel-warnings {
+  display: flex;
+  flex-direction: column;
+  height: 320px;
+  box-sizing: border-box;
+}
+
+.aso-excel-result-split .aso-excel-warnings ul {
+  flex: 1;
+  max-height: none;
+  overflow-y: auto;
+}
+
+.aso-excel-result-split .aso-excel-table-wrap {
+  height: 320px;
+  max-height: 320px;
+  box-sizing: border-box;
+}
+
+@media (max-width: 768px) {
+  .aso-excel-result-split {
+    grid-template-columns: 1fr;
+  }
+
+  .aso-excel-result-split .aso-excel-warnings,
+  .aso-excel-result-split .aso-excel-table-wrap {
+    height: auto;
+    max-height: 260px;
+  }
+}
+
 .aso-excel-info-box {
   background: #eff6ff;
   border: 1px solid #bfdbfe;

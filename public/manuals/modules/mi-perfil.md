@@ -1,4 +1,4 @@
-# Mi perfil
+﻿# Mi perfil
 
 ## Datos mostrados
 - Nombre completo.
@@ -9,10 +9,11 @@
 
 ## Docente
 Datos editables:
-- Facultad.
-- Correo personal.
-- Teléfono.
-- Celular.
+- **Escuelas (unidades académicas).**
+- **Correo personal.**
+- Teléfono fijo (opcional).
+- **Celular** (10 dígitos empezando por `3`).
+- **Dirección.**
 
 Datos protegidos:
 - Nombre.
@@ -21,9 +22,9 @@ Datos protegidos:
 - Número de documento.
 
 Ejemplo válido:
-- Facultad: `Facultad de Ingeniería`
+- Escuelas: `760 - Ingeniería de Sistemas y Computación`
 - Correo personal: `juan.gomez@gmail.com`
-- Teléfono: `6021234567`
+- Teléfono fijo: `6021234567`
 - Celular: `3151234567`
 
 ## Flujo

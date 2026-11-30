@@ -38,8 +38,8 @@ export default function ProgramacionCohortesView({ onShowToast, user, coordinado
   const [generating, setGenerating] = useState(false)
   const [generatingCohortes, setGeneratingCohortes] = useState(false)
   const [selectedAdmissionCodes, setSelectedAdmissionCodes] = useState([])
-  const [cohortesConfigOpen, setCohortesConfigOpen] = useState(false)
   const [admisionesOpen, setAdmisionesOpen] = useState(false)
+  const [cohortesConfigOpen, setCohortesConfigOpen] = useState(false)
   const [cohortesLoadError, setCohortesLoadError] = useState('')
   const [advertenciaGeneracion, setAdvertenciaGeneracion] = useState('')
   const [confirmarAvanceForzado, setConfirmarAvanceForzado] = useState(false)
@@ -80,7 +80,7 @@ export default function ProgramacionCohortesView({ onShowToast, user, coordinado
         setProgramas(programasVisibles)
 
         // Seleccionar periodo vigente por defecto
-        const vigente = periodosData?.find(p => p.vigente)
+        const vigente = periodosData?.find(p => p.vigente || p.estado === 'VIGENTE')
         if (vigente) {
           setSelectedPeriodoId(String(vigente.id))
         } else {
@@ -105,6 +105,17 @@ export default function ProgramacionCohortesView({ onShowToast, user, coordinado
   const selectedPeriodo = useMemo(() => {
     return periodos.find(p => String(p.id) === String(selectedPeriodoId))
   }, [periodos, selectedPeriodoId])
+
+  const esPeriodoHistorico = Boolean(
+    selectedPeriodo && !selectedPeriodo.vigente && selectedPeriodo.estado !== 'VIGENTE'
+  )
+
+  // Al cambiar a un período histórico (solo lectura), pasar a la pestaña de Cursos Programados
+  useEffect(() => {
+    if (esPeriodoHistorico && (activeTab === 'cohortes' || activeTab === 'generacion')) {
+      setActiveTab('cursos')
+    }
+  }, [esPeriodoHistorico, activeTab])
 
   const periodoAnterior = useMemo(() => {
     if (!selectedPeriodo) return null
@@ -329,6 +340,7 @@ export default function ProgramacionCohortesView({ onShowToast, user, coordinado
 
       setAdvertenciaGeneracion('')
       setConfirmarAvanceForzado(false)
+      setAdmisionesOpen(false)
       setCohortesConfigOpen(false)
       setAdmisionesOpen(false)
       onShowToast?.(`Cohortes generadas para ${selectedPeriodo?.nombre}.`, 'success')
@@ -383,7 +395,7 @@ export default function ProgramacionCohortesView({ onShowToast, user, coordinado
           </p>
         </div>
 
-        <div className="pc-periodo-selector pc-periodo-info-only" title="Período académico activo">
+        <div className="pc-periodo-selector" title="Seleccione el período académico (vigente o histórico)">
           <span className="pc-periodo-label">Período Académico:</span>
           <div className="pc-periodo-badge-display">
             <CalendarDays size={18} className="pc-periodo-icon" style={{ color: '#2563eb' }} />
@@ -393,8 +405,8 @@ export default function ProgramacionCohortesView({ onShowToast, user, coordinado
                 : 'Sin período vigente'}
             </span>
             {selectedPeriodo && (
-              <span className={`pc-badge ${selectedPeriodo.vigente ? 'pc-badge-success' : 'pc-badge-neutral'}`}>
-                {selectedPeriodo.estado || (selectedPeriodo.vigente ? 'VIGENTE' : 'HISTORIAL')}
+              <span className={`pc-badge ${!esPeriodoHistorico ? 'pc-badge-success' : 'pc-badge-neutral'}`}>
+                {!esPeriodoHistorico ? 'VIGENTE' : 'HISTÓRICO · SOLO LECTURA'}
               </span>
             )}
           </div>
@@ -453,7 +465,7 @@ export default function ProgramacionCohortesView({ onShowToast, user, coordinado
       <>
       {/* 2. Barra de Pestañas */}
       <div className="pc-tabs-nav">
-        {!isCoordinador && (
+        {!isCoordinador && !esPeriodoHistorico && (
           <button
             className={`pc-tab-btn ${activeTab === 'cohortes' ? 'active' : ''}`}
             onClick={() => setActiveTab('cohortes')}
@@ -463,7 +475,7 @@ export default function ProgramacionCohortesView({ onShowToast, user, coordinado
           </button>
         )}
 
-        {!isCoordinador && (
+        {!isCoordinador && !esPeriodoHistorico && (
           <button
             className={`pc-tab-btn ${activeTab === 'generacion' ? 'active' : ''}`}
             onClick={() => setActiveTab('generacion')}
@@ -481,7 +493,7 @@ export default function ProgramacionCohortesView({ onShowToast, user, coordinado
           onClick={() => setActiveTab('cursos')}
         >
           <BookOpen size={18} />
-          <span>{isCoordinador ? 'Cupos de estudiantes' : '3. Cursos Programados'}</span>
+          <span>{esPeriodoHistorico ? 'Cursos Programados (Histórico)' : (isCoordinador ? 'Cupos de estudiantes' : '3. Cursos Programados')}</span>
           <span className="pc-tab-counter">{cursosVisibles.length}</span>
         </button>
 
@@ -491,7 +503,7 @@ export default function ProgramacionCohortesView({ onShowToast, user, coordinado
             onClick={() => setActiveTab('avance')}
           >
             <TrendingUp size={18} />
-            <span>4. Avance del Período</span>
+            <span>{esPeriodoHistorico ? 'Resumen / Avance (Histórico)' : '4. Avance del Período'}</span>
           </button>
         )}
       </div>
@@ -587,15 +599,27 @@ export default function ProgramacionCohortesView({ onShowToast, user, coordinado
                 <span className="pc-text-muted">
                   {selectedAdmissionCodes.length} programa{selectedAdmissionCodes.length === 1 ? '' : 's'} seleccionado{selectedAdmissionCodes.length === 1 ? '' : 's'}
                 </span>
-                <button
-                  type="button"
-                  className="pc-btn pc-btn-primary pc-btn-lg"
-                  onClick={() => handleGenerarCohortes()}
-                  disabled={!periodoAnterior || generatingCohortes}
-                >
-                  {generatingCohortes ? <RefreshCw size={18} className="pc-spin" /> : <Sparkles size={18} />}
-                  <span>Generar cohortes para {selectedPeriodo?.nombre || 'el período'}</span>
-                </button>
+                <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
+                  {allCohortes.length > 0 && (
+                    <button
+                      type="button"
+                      className="pc-btn pc-btn-secondary"
+                      onClick={() => setAdmisionesOpen(false)}
+                      disabled={generatingCohortes}
+                    >
+                      Volver al resumen
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="pc-btn pc-btn-primary pc-btn-lg"
+                    onClick={() => handleGenerarCohortes()}
+                    disabled={!periodoAnterior || generatingCohortes}
+                  >
+                    {generatingCohortes ? <RefreshCw size={18} className="pc-spin" /> : <Sparkles size={18} />}
+                    <span>Generar cohortes para {selectedPeriodo?.nombre || 'el período'}</span>
+                  </button>
+                </div>
               </div>
             </div>
           ) : !cohortesConfigOpen ? (
@@ -671,7 +695,7 @@ export default function ProgramacionCohortesView({ onShowToast, user, coordinado
               <div className="pc-panel pc-program-header-panel">
                 <div className="pc-panel-header">
                   <div>
-                    <h3 className="pc-panel-title">Configuración de cohortes</h3>
+                    <h3 className="pc-panel-title">Gestión de cohortes</h3>
                     <p className="pc-panel-desc">
                       Active o desactive semestres para agregar o eliminar cohortes, y edite sus resoluciones.
                     </p>
@@ -851,11 +875,11 @@ export default function ProgramacionCohortesView({ onShowToast, user, coordinado
             periodoId={selectedPeriodoId}
             periodoNombre={selectedPeriodo?.nombre || ''}
             maxCupos={cuposConfig?.maxPorGrupo ?? 60}
-            puedeEditarCupos={cuposConfig?.puedeEditar ?? isAdmin}
-            plazoAbierto={cuposConfig?.plazoAbierto ?? false}
+            puedeEditarCupos={!esPeriodoHistorico && (cuposConfig?.puedeEditar ?? isAdmin)}
+            plazoAbierto={!esPeriodoHistorico && (cuposConfig?.plazoAbierto ?? false)}
             cargandoCuposConfig={cuposConfigCargando}
             cargandoCupos={loading || cuposConfigCargando}
-            puedeAjustarProgramacion={isAdmin}
+            puedeAjustarProgramacion={!esPeriodoHistorico && isAdmin}
           />
         </div>
       )}

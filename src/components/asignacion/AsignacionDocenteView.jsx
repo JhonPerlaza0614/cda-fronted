@@ -36,6 +36,7 @@ import {
 import { consultarDisponibilidadesPeriodo } from '../../services/DisponibilidadService'
 import './AsignacionDocenteView.css'
 import './AsignacionDocenteComplementarias.css'
+import CalendarioSemestreHelper from './CalendarioSemestreHelper'
 
 const DIAS_SEMANA = {
   1: 'Lunes',
@@ -243,6 +244,7 @@ export default function AsignacionDocenteView({
   const [franjasSeleccionadasDia2, setFranjasSeleccionadasDia2] = useState({}) // { [docenteId]: franjaObj } (segundo día)
   const [modoDistribucion, setModoDistribucion] = useState('1_DIA') // '1_DIA' | '2_DIAS'
   const [busquedaDocente, setBusquedaDocente] = useState('')
+  const [busquedaComp, setBusquedaComp] = useState('')
   const [soloDelPrograma, setSoloDelPrograma] = useState(true) // Por defecto solo docentes del programa/facultad
   const [asignandoId, setAsignandoId] = useState(null)
 
@@ -1385,10 +1387,18 @@ export default function AsignacionDocenteView({
                 </div>
               ) : materiasDelSemestre.length > 0 && (
                 <div style={{ fontSize: '0.84rem', color: '#64748b' }}>
-                  {asignadasEnSemestre} de {materiasDelSemestre.length} materias con docente designado
+                  {asignadasEnSemestre} de {materiasDelSemestre.length} materias con docente asignado
                 </div>
               )}
             </div>
+          )}
+
+          {mostrarLista && materiasDelSemestre.length > 0 && (
+            <CalendarioSemestreHelper
+              semestre={selectedSemestre}
+              materias={materiasDelSemestre}
+              programaNombre={programaBase?.name_program || ''}
+            />
           )}
 
           {mostrarLista && soloConsultaCoordinador && (
@@ -1453,16 +1463,18 @@ export default function AsignacionDocenteView({
 
                       <div className="asig-doc-materia-meta">
                         <span><strong>{mat.credits}</strong> créditos</span>
-                        <span>•</span>
-                        <span>Jornada {ETIQUETA_JORNADA[mat.jornada] || mat.jornada}</span>
+                        {mat.horasSemanales != null && (
+                          <>
+                            <span>•</span>
+                            <span><strong>{mat.horasSemanales}</strong> h/sem</span>
+                          </>
+                        )}
                         {programasVisibles.length > 1 && (
                           <>
                             <span>•</span>
                             <span>Programa {mat.codeProgram}</span>
                           </>
                         )}
-                        <span>•</span>
-                        <span>Semestre {mat.semestre}</span>
                       </div>
 
                       {/* Información del Docente asignado o pendiente */}
@@ -1473,7 +1485,7 @@ export default function AsignacionDocenteView({
                             className={`badge ${tieneDocente ? 'badge-success' : 'asig-doc-badge-pendiente'}`}
                             style={{ fontSize: '0.72rem', padding: '0.15rem 0.45rem' }}
                           >
-                            {tieneDocente ? 'Designado' : 'Sin docente asignado'}
+                            {tieneDocente ? 'Asignado' : 'Sin docente asignado'}
                           </span>
                         </div>
 
@@ -1510,7 +1522,7 @@ export default function AsignacionDocenteView({
                           </>
                         ) : (
                           <div style={{ color: '#64748b', fontSize: '0.85rem', fontStyle: 'italic' }}>
-                            Aún no se ha designado un docente para este curso.
+                            Aún no se ha asignado un docente para este curso.
                           </div>
                         )}
                       </div>
@@ -1779,25 +1791,105 @@ export default function AsignacionDocenteView({
               </div>
 
               <div className="asig-doc-comp-form">
-                <label className="asig-doc-comp-campo">
-                  <span>Electiva complementaria</span>
-                  <select
-                    value={modalComp.codeCourse}
-                    onChange={(e) => setModalComp({ ...modalComp, codeCourse: e.target.value })}
-                    required
-                  >
-                    <option value="">Seleccione una electiva...</option>
-                    {opcionesBancoComp.map(a => {
-                      // Ya programada por otro programa: se ve, pero no se puede elegir
-                      const ocupada = Boolean(a.programadaPor) && a.codeCourse !== modalComp.codeCourse
+                <div className="asig-doc-comp-campo">
+                  <span>Electiva complementaria *</span>
+                  <input
+                    type="text"
+                    placeholder="Buscar complementaria por nombre o código..."
+                    value={busquedaComp}
+                    onChange={(e) => setBusquedaComp(e.target.value)}
+                  />
+                  {modalComp.codeCourse && (() => {
+                    const sel = opcionesBancoComp.find(a => a.codeCourse === modalComp.codeCourse)
+                    return (
+                      <div style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '0.5rem',
+                        padding: '0.45rem 0.65rem',
+                        background: '#eff6ff',
+                        border: '1px solid #93c5fd',
+                        borderRadius: '8px',
+                        fontSize: '0.83rem',
+                        color: '#1e3a8a',
+                      }}>
+                        <span><strong>Seleccionada:</strong> {modalComp.codeCourse} — {sel?.nombre || ''}</span>
+                        <button
+                          type="button"
+                          className="btn-icon"
+                          onClick={() => setModalComp({ ...modalComp, codeCourse: '' })}
+                          title="Quitar selección"
+                        >
+                          <X size={14} />
+                        </button>
+                      </div>
+                    )
+                  })()}
+                  <div style={{
+                    maxHeight: '180px',
+                    overflowY: 'auto',
+                    border: '1px solid #cbd5e1',
+                    borderRadius: '8px',
+                    background: '#ffffff',
+                  }}>
+                    {(() => {
+                      const q = busquedaComp.trim().toLowerCase()
+                      const filtradas = q
+                        ? opcionesBancoComp.filter(a =>
+                            `${a.codeCourse} ${a.nombre}`.toLowerCase().includes(q)
+                          )
+                        : opcionesBancoComp
+                      const visibles = filtradas.slice(0, 40)
+                      if (visibles.length === 0) {
+                        return (
+                          <div style={{ padding: '0.75rem', fontSize: '0.82rem', color: '#64748b', textAlign: 'center' }}>
+                            No se encontraron complementarias para "{busquedaComp}".
+                          </div>
+                        )
+                      }
                       return (
-                        <option key={a.codeCourse} value={a.codeCourse} disabled={ocupada}>
-                          {a.codeCourse} - {a.nombre}{ocupada ? ` (ya propuesta por ${a.programadaPor})` : ''}
-                        </option>
+                        <>
+                          {visibles.map(a => {
+                            const ocupada = Boolean(a.programadaPor) && a.codeCourse !== modalComp.codeCourse
+                            const elegida = a.codeCourse === modalComp.codeCourse
+                            return (
+                              <button
+                                key={a.codeCourse}
+                                type="button"
+                                disabled={ocupada}
+                                onClick={() => setModalComp({ ...modalComp, codeCourse: a.codeCourse })}
+                                style={{
+                                  width: '100%',
+                                  display: 'flex',
+                                  justifyContent: 'space-between',
+                                  alignItems: 'center',
+                                  gap: '0.5rem',
+                                  padding: '0.5rem 0.7rem',
+                                  border: 'none',
+                                  borderBottom: '1px solid #f1f5f9',
+                                  background: elegida ? '#dbeafe' : 'transparent',
+                                  color: ocupada ? '#94a3b8' : '#0f172a',
+                                  fontSize: '0.82rem',
+                                  textAlign: 'left',
+                                  cursor: ocupada ? 'not-allowed' : 'pointer',
+                                }}
+                              >
+                                <span><strong>{a.codeCourse}</strong> — {a.nombre}</span>
+                                {ocupada && <span style={{ fontSize: '0.72rem', color: '#b45309' }}>Propuesta por {a.programadaPor}</span>}
+                              </button>
+                            )
+                          })}
+                          {filtradas.length > 40 && (
+                            <div style={{ padding: '0.45rem 0.7rem', fontSize: '0.75rem', color: '#64748b', background: '#f8fafc' }}>
+                              Mostrando 40 de {filtradas.length} resultados. Escribe más letras del nombre para filtrar.
+                            </div>
+                          )}
+                        </>
                       )
-                    })}
-                  </select>
-                </label>
+                    })()}
+                  </div>
+                </div>
 
                 <div className="asig-doc-comp-campo">
                   <span>Jornada</span>
@@ -1932,7 +2024,7 @@ export default function AsignacionDocenteView({
               )}
 
               {/* Opciones de distribución del horario: 1 día o 2 días */}
-              {Number(materiaParaDesignar?.horasSemanales || 0) >= 2 && (
+              {Number(materiaParaDesignar?.horasSemanales || 0) >= 3 && (
                 <div className="asig-distribucion-box">
                   <div className="asig-distribucion-label">
                     <CalendarDays size={16} style={{ color: '#2563eb' }} />
@@ -2268,7 +2360,7 @@ export default function AsignacionDocenteView({
                           </div>
                         </div>
 
-                        <div>
+                        <div style={{ position: 'sticky', top: '0.5rem', alignSelf: 'flex-start', flexShrink: 0 }}>
                           <button
                             type="button"
                             className={mismoHorarioActual ? 'btn-secondary btn-sm' : 'btn-primary btn-sm'}
@@ -2281,7 +2373,7 @@ export default function AsignacionDocenteView({
                                   ? (modoDistribucion === '2_DIAS'
                                     ? `El docente debe tener dos franjas libres de al menos ${horasRequeridasSesion}h en días diferentes`
                                     : `El docente no tiene una franja libre con al menos ${horasRequeridas}h`)
-                                  : (esElActual ? 'Actualizar el horario del docente asignado' : 'Designar docente a este curso'))
+                                  : (esElActual ? 'Actualizar el horario del docente asignado' : 'Asignar docente a este curso'))
                             }
                             style={{ minWidth: '100px', whiteSpace: 'nowrap' }}
                           >
@@ -2291,7 +2383,7 @@ export default function AsignacionDocenteView({
                                 ? (mismoHorarioActual ? 'Asignado' : 'Actualizar horario')
                                 : esElCoordinador
                                   ? 'Asignarme'
-                                  : 'Designar'}
+                                  : 'Asignar'}
                           </button>
                         </div>
                       </div>

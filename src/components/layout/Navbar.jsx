@@ -22,6 +22,7 @@ const GESTION_GROUPS = [
   {
     label: 'Catálogos y estructura',
     items: [
+      { id: 'programas', label: 'Programas', desc: 'Carreras y mallas curriculares', icon: BookOpen },
       { id: 'asignaturas', label: 'Banco de Asignaturas', desc: 'Materias obligatorias y electivas', icon: Library },
       { id: 'programas_coordinadores', label: 'Coordinación de Programas', desc: 'Responsables por programa', icon: UserCheck }
     ]
@@ -58,7 +59,7 @@ export default function Navbar({ activeTab, setActiveTab, isConnected, user, onL
   const isCoordinador = rol === 2
   const isDocente = rol === 3
 
-  const canSeeProgramas = isAdmin || isCoordinador
+  const canSeeProgramasTop = isCoordinador
   const canSeeProgramacion = isAdmin || isCoordinador
   const canSeeAsignacionDocente = isAdmin || isCoordinador
 
@@ -253,6 +254,18 @@ export default function Navbar({ activeTab, setActiveTab, isConnected, user, onL
                 >
                   <BookOpen size={17} />
                   <span>Programas</span>
+                </button>
+              )}
+
+              {isAdmin && (
+                <button
+                  type="button"
+                  className={`nav-tab-btn ${activeTab === 'periodos' ? 'active' : ''}`}
+                  onClick={() => navigateTo('periodos')}
+                  title="Períodos Académicos"
+                >
+                  <CalendarDays size={17} />
+                  <span>Períodos</span>
                 </button>
               )}
 

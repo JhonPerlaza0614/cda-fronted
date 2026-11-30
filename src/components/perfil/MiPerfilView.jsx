@@ -16,14 +16,16 @@ import {
     Pencil
 } from 'lucide-react'
 import { getMiPerfil, getMiPerfilCoordinador } from '../../services/docenteService'
+import { getMiPerfilUsuario, updateMiPerfilUsuario } from '../../services/authService'
 import EditarPerfilDocente from './EditarPerfilDocente'
 
 // 1: Administrador, 2: Coordinador, 3: Docente (igual que en el login)
 const ROLES = { 1: 'Administrador', 2: 'Coordinador', 3: 'Docente' }
+const ROL_ADMIN = 1
 const ROL_COORDINADOR = 2
 const ROL_DOCENTE = 3
 
-const TIPO_DOCENTE_LABEL = { NOMBRADO: 'Nombrado', HORA_CATEDRA: 'Hora cátedra' }
+const TIPO_DOCENTE_LABEL = { NOMBRADO: 'Nombrado', OCASIONAL: 'Ocasional', CATEDRA: 'Cátedra', HORA_CATEDRA: 'Hora cátedra' }
 const CATEGORIA_LABEL = { AUXILIAR: 'Auxiliar', ASISTENTE: 'Asistente', ASOCIADO: 'Asociado', TITULAR: 'Titular' }
 
 const cardStyle = {
@@ -66,11 +68,18 @@ function Badge({ ok, okText, noText }) {
     )
 }
 
-export default function MiPerfilView({ user, onShowToast }) {
+export default function MiPerfilView({ user, onShowToast, onboardingDocente = false, onFinishOnboarding }) {
     const rol = Number(user?.rol)
     const rolNombre = ROLES[rol] || (user?.rolNombre && user?.rolNombre !== 'Usuario' ? user.rolNombre : 'Usuario')
+    const esAdmin = rol === ROL_ADMIN
     const esDocente = rol === ROL_DOCENTE
     const esCoordinador = rol === ROL_COORDINADOR
+
+    // Perfil editable del Administrador (tabla usuarios)
+    const [adminPerfil, setAdminPerfil] = useState(null)
+    const [editandoAdmin, setEditandoAdmin] = useState(false)
+    const [adminForm, setAdminForm] = useState({ nombre: '', apellido: '', celular: '', email_personal: '' })
+    const [guardandoAdmin, setGuardandoAdmin] = useState(false)
 
     // Datos adicionales solo para docentes
     const [docente, setDocente] = useState(null)
@@ -80,6 +89,56 @@ export default function MiPerfilView({ user, onShowToast }) {
     // Datos adicionales solo para coordinadores
     const [coordinador, setCoordinador] = useState(null)
     const [coordStatus, setCoordStatus] = useState('idle') // idle | loading | ok | notfound | error
+
+    useEffect(() => {
+        if (!esAdmin || !user?.email) return
+        let cancelled = false
+        getMiPerfilUsuario()
+            .then((data) => {
+                if (cancelled) return
+                setAdminPerfil(data)
+                setAdminForm({
+                    nombre: data.nombre || '',
+                    apellido: data.apellido || '',
+                    celular: data.celular || '',
+                    email_personal: data.email_personal || ''
+                })
+            })
+            .catch(() => {})
+        return () => { cancelled = true }
+    }, [esAdmin, user?.email])
+
+    const handleGuardarAdmin = async (e) => {
+        e.preventDefault()
+        if (!adminForm.nombre.trim() || !adminForm.apellido.trim()) {
+            onShowToast?.('Nombres y apellidos son obligatorios', 'error')
+            return
+        }
+        if (!adminForm.celular.trim()) {
+            onShowToast?.('El celular es obligatorio', 'error')
+            return
+        }
+        if (!/^3[0-9]{9}$/.test(adminForm.celular.trim())) {
+            onShowToast?.('El celular debe tener 10 dígitos y empezar por 3', 'error')
+            return
+        }
+        setGuardandoAdmin(true)
+        try {
+            const actualizado = await updateMiPerfilUsuario({
+                nombre: adminForm.nombre.trim(),
+                apellido: adminForm.apellido.trim(),
+                celular: adminForm.celular.trim(),
+                email_personal: adminForm.email_personal.trim()
+            })
+            setAdminPerfil(actualizado)
+            setEditandoAdmin(false)
+            onShowToast?.('Perfil de administrador actualizado correctamente', 'success')
+        } catch (err) {
+            onShowToast?.(err.message || 'No se pudo actualizar el perfil', 'error')
+        } finally {
+            setGuardandoAdmin(false)
+        }
+    }
 
     useEffect(() => {
         if (!esCoordinador || !user?.email) {
@@ -142,7 +201,16 @@ export default function MiPerfilView({ user, onShowToast }) {
     const handleContactoGuardado = (actualizado) => {
         setDocente(actualizado)
         setEditando(false)
+        if (onboardingDocente && onFinishOnboarding) {
+            onFinishOnboarding()
+        }
     }
+
+    useEffect(() => {
+        if (onboardingDocente && esDocente && docenteStatus === 'ok' && docente) {
+            setEditando(true)
+        }
+    }, [onboardingDocente, esDocente, docenteStatus, docente])
 
     if (!user) {
         return (
@@ -156,7 +224,9 @@ export default function MiPerfilView({ user, onShowToast }) {
         )
     }
 
-    const nombreCompleto = `${user.nombre ?? ''} ${user.apellido ?? ''}`.trim() || 'Usuario'
+    const nombreMostrar = adminPerfil?.nombre ?? user.nombre ?? ''
+    const apellidoMostrar = adminPerfil?.apellido ?? user.apellido ?? ''
+    const nombreCompleto = `${nombreMostrar} ${apellidoMostrar}`.trim() || 'Usuario'
     const tieneEvaluacion = docente && docente.evaluacion_valor !== null && docente.evaluacion_valor !== undefined
 
     return (
@@ -169,41 +239,163 @@ export default function MiPerfilView({ user, onShowToast }) {
                     </h1>
                     <p className="view-subtitle">
                         {esDocente
-                            ? 'Información de tu cuenta. Puedes editar tu facultad, correo personal, teléfono, celular y dirección.'
-                            : 'Información de tu cuenta (solo lectura)'}
+                            ? 'Información de tu cuenta. Puedes editar tus escuelas, correo personal, teléfono fijo, celular y dirección.'
+                            : esAdmin
+                                ? 'Información de tu cuenta de administrador. Puedes editar tus datos personales y de contacto.'
+                                : 'Información de tu cuenta (solo lectura)'}
                     </p>
                 </div>
             </div>
+
+            {onboardingDocente && esDocente && (
+                <div
+                    role="status"
+                    style={{
+                        background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
+                        border: '1.5px solid #93c5fd',
+                        borderRadius: '12px',
+                        padding: '1.1rem 1.35rem',
+                        marginBottom: '1.25rem',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '1rem',
+                        flexWrap: 'wrap',
+                    }}
+                >
+                    <div>
+                        <h3 style={{ margin: '0 0 0.25rem 0', fontSize: '1.05rem', color: '#1e3a8a' }}>
+                            Primero terminemos de configurar tu perfil
+                        </h3>
+                        <p style={{ margin: 0, fontSize: '0.88rem', color: '#1e40af' }}>
+                            Por favor completa tu <strong>celular</strong>, <strong>dirección</strong>, las <strong>escuelas</strong> a las que perteneces y tu <strong>correo personal</strong> para continuar.
+                        </p>
+                    </div>
+                    {onFinishOnboarding && (
+                        <button
+                            type="button"
+                            className="btn-secondary btn-sm"
+                            onClick={onFinishOnboarding}
+                        >
+                            Hacerlo más tarde
+                        </button>
+                    )}
+                </div>
+            )}
 
             {/* Datos generales del usuario con sesión */}
             <div style={cardStyle}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
                     <h2 style={{ margin: 0, fontSize: '1.4rem', color: '#18181b' }}>{nombreCompleto}</h2>
-                    <span
-                        style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '0.3rem',
-                            padding: '0.25rem 0.7rem',
-                            borderRadius: '9999px',
-                            fontSize: '0.78rem',
-                            fontWeight: 600,
-                            background: '#eff6ff',
-                            color: '#1d4ed8',
-                            border: '1px solid #bfdbfe'
-                        }}
-                    >
-                        <Shield size={12} />
-                        {rolNombre}
-                    </span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+                        <span
+                            style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.3rem',
+                                padding: '0.25rem 0.7rem',
+                                borderRadius: '9999px',
+                                fontSize: '0.78rem',
+                                fontWeight: 600,
+                                background: '#eff6ff',
+                                color: '#1d4ed8',
+                                border: '1px solid #bfdbfe'
+                            }}
+                        >
+                            <Shield size={12} />
+                            {rolNombre}
+                        </span>
+                        {esAdmin && !editandoAdmin && (
+                            <button
+                                type="button"
+                                className="btn-primary btn-sm flex-align-center"
+                                style={{ gap: '0.35rem' }}
+                                onClick={() => {
+                                    setAdminForm({
+                                        nombre: nombreMostrar,
+                                        apellido: apellidoMostrar,
+                                        celular: adminPerfil?.celular || '',
+                                        email_personal: adminPerfil?.email_personal || ''
+                                    })
+                                    setEditandoAdmin(true)
+                                }}
+                            >
+                                <Pencil size={14} />
+                                Editar perfil
+                            </button>
+                        )}
+                    </div>
                 </div>
 
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
-                    <Row icon={<UserCircle size={15} />} label="Nombres">{user.nombre || '—'}</Row>
-                    <Row icon={<UserCircle size={15} />} label="Apellidos">{user.apellido || '—'}</Row>
-                    <Row icon={<Mail size={15} />} label="Correo Institucional">{user.email || '—'}</Row>
-                    <Row icon={<Shield size={15} />} label="Rol">{rolNombre}</Row>
-                </div>
+                {esAdmin && editandoAdmin ? (
+                    <form onSubmit={handleGuardarAdmin} style={{ display: 'grid', gap: '0.9rem', maxWidth: '560px' }}>
+                        <div className="form-group" style={{ margin: 0 }}>
+                            <label>Nombres *</label>
+                            <input
+                                type="text"
+                                required
+                                maxLength={150}
+                                placeholder="Ej: Juan Pablo"
+                                value={adminForm.nombre}
+                                onChange={(e) => setAdminForm(prev => ({ ...prev, nombre: e.target.value }))}
+                            />
+                        </div>
+                        <div className="form-group" style={{ margin: 0 }}>
+                            <label>Apellidos *</label>
+                            <input
+                                type="text"
+                                required
+                                maxLength={150}
+                                placeholder="Ej: Ramírez Caracas"
+                                value={adminForm.apellido}
+                                onChange={(e) => setAdminForm(prev => ({ ...prev, apellido: e.target.value }))}
+                            />
+                        </div>
+                        <div className="form-group" style={{ margin: 0 }}>
+                            <label>Celular *</label>
+                            <input
+                                type="tel"
+                                inputMode="numeric"
+                                required
+                                maxLength={10}
+                                placeholder="Ej: 3001234567"
+                                value={adminForm.celular}
+                                onChange={(e) => setAdminForm(prev => ({ ...prev, celular: e.target.value.replace(/\D/g, '').slice(0, 10) }))}
+                            />
+                        </div>
+                        <div className="form-group" style={{ margin: 0 }}>
+                            <label>Correo personal (opcional)</label>
+                            <input
+                                type="email"
+                                maxLength={150}
+                                placeholder="Ej: correo.personal@gmail.com"
+                                value={adminForm.email_personal}
+                                onChange={(e) => setAdminForm(prev => ({ ...prev, email_personal: e.target.value }))}
+                            />
+                        </div>
+                        <div style={{ display: 'flex', gap: '0.6rem', justifyContent: 'flex-end' }}>
+                            <button type="button" className="btn-secondary btn-sm" onClick={() => setEditandoAdmin(false)} disabled={guardandoAdmin}>
+                                Cancelar
+                            </button>
+                            <button type="submit" className="btn-primary btn-sm" disabled={guardandoAdmin}>
+                                {guardandoAdmin ? 'Guardando...' : 'Guardar cambios'}
+                            </button>
+                        </div>
+                    </form>
+                ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
+                        <Row icon={<UserCircle size={15} />} label="Nombres">{nombreMostrar || '—'}</Row>
+                        <Row icon={<UserCircle size={15} />} label="Apellidos">{apellidoMostrar || '—'}</Row>
+                        <Row icon={<Mail size={15} />} label="Correo Institucional">{user.email || '—'}</Row>
+                        {esAdmin && (
+                            <>
+                                <Row icon={<Smartphone size={15} />} label="Celular">{adminPerfil?.celular || '—'}</Row>
+                                <Row icon={<Mail size={15} />} label="Correo personal">{adminPerfil?.email_personal || '—'}</Row>
+                            </>
+                        )}
+                        <Row icon={<Shield size={15} />} label="Rol">{rolNombre}</Row>
+                    </div>
+                )}
             </div>
 
             {/* Perfil de coordinador: solo si el usuario tiene rol Coordinador */}
@@ -309,7 +501,7 @@ export default function MiPerfilView({ user, onShowToast }) {
                                 {docente.numero_documento}
                             </Row>
                             <Row icon={<Mail size={15} />} label="Correo personal">{docente.correo_personal || '—'}</Row>
-                            <Row icon={<Phone size={15} />} label="Teléfono">{docente.telefono || '—'}</Row>
+                            <Row icon={<Phone size={15} />} label="Teléfono fijo">{docente.telefono || '—'}</Row>
                             <Row icon={<Smartphone size={15} />} label="Celular">{docente.celular || '—'}</Row>
                             <Row icon={<MapPin size={15} />} label="Dirección">{docente.direccion || 'Sin registrar'}</Row>
                             <Row icon={<Briefcase size={15} />} label="Tipo de docente">
@@ -318,8 +510,10 @@ export default function MiPerfilView({ user, onShowToast }) {
                             <Row icon={<Award size={15} />} label="Categoría">
                                 {CATEGORIA_LABEL[docente.categoria] || docente.categoria}
                             </Row>
-                            <Row icon={<BookOpen size={15} />} label="Facultad">
-                                {docente.nombre_facultad || docente.nombre_programa || docente.code_program || 'Sin facultad asignada'}
+                            <Row icon={<BookOpen size={15} />} label="Escuelas">
+                                {Array.isArray(docente.escuelas) && docente.escuelas.length > 0
+                                    ? docente.escuelas.map((e) => `${e.codigo} - ${e.nombre}`).join(', ')
+                                    : 'Sin escuelas asignadas'}
                             </Row>
                             <Row icon={<Star size={15} />} label="Evaluación">
                                 {tieneEvaluacion ? (

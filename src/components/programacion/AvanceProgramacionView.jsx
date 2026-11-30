@@ -134,8 +134,8 @@ export default function AvanceProgramacionView({ periodoId, onShowToast }) {
   const kpis = [
     { label: 'Cursos generados', value: totales.generados, icon: ClipboardList, tone: 'blue' },
     { label: 'Con docente asignado', value: totales.conDocente, icon: UserCheck, tone: 'green' },
-    { label: 'Pendientes de asignación', value: totales.pendientesAsignacion, icon: Users, tone: 'amber' },
-    { label: 'Pendientes de contratación', value: totales.pendientesContratacion, icon: UserPlus, tone: 'red' },
+    { label: 'Horarios de docentes sin asignar', value: totales.pendientesAsignacion, icon: Users, tone: 'amber' },
+    { label: 'Docentes pendientes de contratación', value: totales.pendientesContratacion, icon: UserPlus, tone: 'red' },
     { label: 'Docentes sin disponibilidad', value: totales.docentesSinDisponibilidad, icon: Mail, tone: 'violet' },
   ]
 
@@ -240,8 +240,8 @@ export default function AvanceProgramacionView({ periodoId, onShowToast }) {
                   <th>Código</th>
                   <th className="ap-num">Generados</th>
                   <th className="ap-num">Con docente</th>
-                  <th className="ap-num">Pend. asignación</th>
-                  <th className="ap-num">Pend. contratación</th>
+                  <th className="ap-num">Horarios sin asignar</th>
+                  <th className="ap-num">Docentes pend. contratación</th>
                   <th className="ap-num">Excluidos</th>
                 </tr>
               </thead>

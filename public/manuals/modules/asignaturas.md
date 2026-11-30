@@ -1,17 +1,17 @@
-# Banco de asignaturas
+﻿# Banco de asignaturas
 
 ## Crear asignatura
 1. Selecciona **Nueva asignatura**.
-2. Código obligatorio al crear:
+2. **Código:** obligatorio al crear:
    - Longitud: 1 a 8 caracteres.
    - Permitido: letras mayúsculas y números.
    - No permitido: espacios, guiones ni símbolos.
    - Ejemplo: `751001C`.
-3. Nombre obligatorio, máximo 100 caracteres.
-4. Créditos: número entero. Ejemplo: `3`.
-5. Horas semanales: entero entre 1 y 20, opcional.
-6. Facultad, si corresponde.
-7. Marca electiva, complementaria o básica según el tipo.
+3. **Nombre:** máximo 100 caracteres.
+4. **Horas semanales:** entero entre 1 y 20.
+5. Créditos (opcional): número entero. Ejemplo: `3`.
+6. Escuela / Facultad (opcional), si corresponde.
+7. Electiva, complementaria o básica (opcional), según el tipo.
 8. Guarda.
 
 Ejemplo:

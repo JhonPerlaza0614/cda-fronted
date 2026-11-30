@@ -1,4 +1,4 @@
-# Programas académicos
+﻿# Programas académicos
 
 ## Buscar
 Escribe código o nombre. Ejemplos:
@@ -7,8 +7,8 @@ Escribe código o nombre. Ejemplos:
 
 ## Crear facultad
 1. Selecciona **Nueva Facultad**.
-2. Escribe el nombre obligatorio.
-3. Opcional: escribe una descripción.
+2. Escribe el **Nombre**.
+3. Descripción (opcional).
 4. Confirma.
 
 Ejemplo:
@@ -17,12 +17,12 @@ Ejemplo:
 
 ## Crear programa
 1. Selecciona **Nuevo Programa**.
-2. Código obligatorio al crear. Puede contener guion para jornada, por ejemplo `2839-DIU`.
-3. Nombre obligatorio.
-4. Número de resolución obligatorio, máximo 15 caracteres.
-5. Semestres: entero entre 1 y 20.
-6. Facultad opcional.
-7. Apertura opcional.
+2. **Código:** obligatorio al crear. Puede contener guion para jornada, por ejemplo `2839-DIU`.
+3. **Nombre.**
+4. **Número de resolución:** máximo 15 caracteres.
+5. **Número de semestres:** entero entre 1 y 20 (inicia en 0 al crear).
+6. Facultad (opcional).
+7. Periodicidad (opcional).
 8. Guarda y confirma.
 
 Ejemplo válido:

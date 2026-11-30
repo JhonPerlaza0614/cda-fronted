@@ -142,6 +142,53 @@ export function getCurrentSession() {
   return readSession()
 }
 
+export function updateSessionUser(partialUser) {
+  const session = readSession()
+  if (!session) return null
+  const updated = {
+    ...session,
+    user: {
+      ...session.user,
+      ...partialUser,
+    },
+  }
+  volatileSession = updated
+  try {
+    window.sessionStorage.setItem(SESSION_KEY, JSON.stringify(updated))
+  } catch {
+    // ignore storage errors
+  }
+  return updated
+}
+
+export async function getMiPerfilUsuario() {
+  const session = readSession()
+  const token = session?.token
+  const res = await fetch(`${BACKEND_URL}/auth/mi-perfil`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  })
+  const body = await res.json().catch(() => null)
+  if (!res.ok) throw new Error(getErrorMessage(body, res.status, res.statusText))
+  return body
+}
+
+export async function updateMiPerfilUsuario(payload) {
+  const session = readSession()
+  const token = session?.token
+  const res = await fetch(`${BACKEND_URL}/auth/mi-perfil`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(payload),
+  })
+  const body = await res.json().catch(() => null)
+  if (!res.ok) throw new Error(getErrorMessage(body, res.status, res.statusText))
+  updateSessionUser({ nombre: body.nombre, apellido: body.apellido })
+  return body
+}
+
 export function getAuthToken() {
   return readSession()?.token || null
 }

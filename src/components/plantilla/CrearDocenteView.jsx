@@ -87,9 +87,11 @@ function validate(f) {
     else if (!SOLO_NUMEROS.test(f.numero_documento)) e.numero_documento = 'El número de documento solo puede contener números'
 
     if (f.telefono.trim() && !/^[0-9]{7,10}$/.test(f.telefono.trim())) {
-        e.telefono = 'El teléfono solo admite de 7 a 10 dígitos'
+        e.telefono = 'El teléfono fijo solo admite de 7 a 10 dígitos'
     }
-    if (f.celular.trim() && !/^3[0-9]{9}$/.test(f.celular.trim())) {
+    if (!f.celular.trim()) {
+        e.celular = 'El celular es obligatorio'
+    } else if (!/^3[0-9]{9}$/.test(f.celular.trim())) {
         e.celular = 'El celular debe tener 10 dígitos y empezar por 3'
     }
 
@@ -602,7 +604,7 @@ export default function CrearDocenteView({ programas = [], onShowToast, onSaved 
                                     />
                                 </Field>
 
-                                <Field label="Teléfono" error={errors.telefono}>
+                                <Field label="Teléfono fijo (opcional)" error={errors.telefono}>
                                     <input
                                         type="tel"
                                         inputMode="numeric"
@@ -613,10 +615,11 @@ export default function CrearDocenteView({ programas = [], onShowToast, onSaved 
                                     />
                                 </Field>
 
-                                <Field label="Celular" error={errors.celular}>
+                                <Field label="Celular" required error={errors.celular}>
                                     <input
                                         type="tel"
                                         inputMode="numeric"
+                                        required
                                         maxLength={10}
                                         placeholder="Ej. 3001234567"
                                         value={formData.celular}

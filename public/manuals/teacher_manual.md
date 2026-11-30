@@ -1,4 +1,6 @@
-# Manual general del Docente
+﻿# Manual general del Docente
+
+> **Convención de formularios:** Los campos en **negrita** (y marcados con asterisco `*` en pantalla) son **obligatorios**.
 
 ## Inicio de sesión
 1. Inicia sesión con una cuenta de Google institucional registrada en el sistema.
@@ -8,22 +10,23 @@
 
 ## Mi perfil
 ### Datos que puedes editar
-- Facultad de adscripción.
-- Correo personal.
-- Teléfono.
-- Celular.
+- **Escuelas (unidades académicas)** a las que perteneces.
+- **Correo personal.**
+- Teléfono fijo (opcional).
+- **Celular.**
+- **Dirección.**
 
 ### Reglas de edición
 1. Abre **Mi perfil** y selecciona **Editar**.
-2. Correo personal: formato válido `nombre.apellido@dominio.com`, máximo 100 caracteres. No puede terminar en `@correounivalle.edu.co`.
-3. Teléfono: 7 a 10 dígitos, sin letras ni guiones.
-4. Celular: 7 a 10 dígitos, sin `+57`, espacios ni símbolos.
+2. **Correo personal:** formato válido `nombre.apellido@dominio.com`, máximo 100 caracteres. No puede terminar en `@correounivalle.edu.co`.
+3. Teléfono fijo (opcional): 7 a 10 dígitos, sin letras ni guiones.
+4. **Celular:** 10 dígitos empezando por `3`, sin `+57`, espacios ni símbolos.
 5. Guarda y confirma la operación.
 6. Los nombres, apellidos, número de documento y correo institucional no se editan desde esta pantalla.
 
 Ejemplo válido:
 - Correo personal: `juan.gomez@gmail.com`
-- Teléfono: `6021234567`
+- Teléfono fijo: `6021234567`
 - Celular: `3151234567`
 
 ## Disponibilidad horaria

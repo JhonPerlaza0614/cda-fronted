@@ -1,5 +1,7 @@
 # Manual general del Administrador
 
+> **Convención de formularios:** Los campos en **negrita** (y marcados con asterisco `*` en pantalla) son **obligatorios**.
+
 ## Inicio de sesión y navegación
 1. Inicia sesión con una cuenta institucional cuyo rol esté autorizado como administrador.
 2. Al ingresar aparecerá **Bienvenido a CDA**, donde se muestran tus datos y los módulos disponibles.
@@ -10,16 +12,17 @@
 Ruta: **Períodos académicos**
 
 1. Selecciona **Nuevo período académico**.
-2. Completa los campos obligatorios:
-   - **Nombre del período:** máximo 20 caracteres y único. Ejemplo válido: `2026-2`.
-   - **Número de resolución:** obligatorio y único. Ejemplo: `Resolución 023`.
+2. Completa los campos del período:
+   - **Mes inicio**, **Mes final** y **Año**: generan automáticamente el nombre del período (ejemplo: `Feb-Jul 2027`).
+   - **Número de resolución:** único. Ejemplo: `RES-161-2026`.
    - **Fecha de resolución:** formato de calendario `DD/MM/AAAA`.
-   - Fechas del semestre: inicio y fin en `DD/MM/AAAA`.
-   - Inicio y fin de adiciones y cancelaciones.
-   - Inicio y fin de cancelaciones.
-   - Inicio y fin del plazo docente.
-   - Plazo coordinador, opcional.
-   - Enlace de resolución, opcional. Debe comenzar por `https://` o `http://`.
+   - **Inicio del semestre** y **Fin del semestre:** en `DD/MM/AAAA`.
+   - **Inicio de adiciones y cancelaciones** y **Fin de adiciones y cancelaciones:** en `DD/MM/AAAA`.
+   - **Inicio de cancelaciones** y **Fin de cancelaciones:** en `DD/MM/AAAA`.
+   - **Inicio plazo docente** y **Fin plazo docente:** fecha y hora.
+   - Inicio plazo coordinadores (opcional).
+   - **Fin plazo coordinadores:** fecha y hora (debe ser posterior al fin del plazo docente).
+   - Enlace a la resolución (opcional): debe comenzar por `https://` o `http://`. Puedes usar el botón **Consultar resoluciones en Univalle** para buscarla. Si aún no está publicada, déjalo vacío y agrégala después desde el detalle del período vigente usando el botón **Agregar enlace**.
 3. Para fechas simples usa el selector de fecha. Para los plazos docentes y coordinadores usa fecha y hora en formato mostrado por el navegador.
 4. Confirma con **Guardar período** y acepta la confirmación.
 
@@ -36,15 +39,15 @@ Reglas importantes:
 ## Programas académicos
 Ruta: **Programas (Carreras)**
 
-1. Usa **Nueva Facultad** si la facultad aún no existe. Ingresa nombre obligatorio y descripción opcional.
+1. Usa **Nueva Facultad** si la facultad aún no existe. Ingresa **Nombre** y descripción (opcional).
 2. Selecciona **Nuevo Programa**.
 3. Escribe:
-   - **Código:** identificador obligatorio al crear. Ejemplos: `2839-DIU`, `2839-NOC`, `2740`.
-   - **Nombre:** obligatorio. Ejemplo: `Administración de Empresas`.
-   - **Número de resolución:** obligatorio, máximo 15 caracteres. Ejemplo: `Res. 016-2026`.
-   - **Número de semestres:** entero entre 1 y 20. El valor inicial es 10.
-   - **Facultad:** selección opcional.
-   - **Apertura:** dato opcional asociado al programa.
+   - **Código:** identificador único al crear. Ejemplos: `2839-DIU`, `2839-NOC`, `2740`.
+   - **Nombre:** ejemplo: `Administración de Empresas`.
+   - **Número de resolución:** máximo 15 caracteres. Ejemplo: `Res. 016-2026`.
+   - **Número de semestres:** entero entre 1 y 20 (inicia en 0 al crear para que ingreses el valor exacto).
+   - Facultad (opcional).
+   - Periodicidad (opcional): dato asociado al programa (ej. Semestral, Anual).
 4. Confirma el guardado. Usa el lápiz para editar o el botón de desactivar para retirar el programa sin borrar su historial.
 5. **Ver Malla Curricular** abre el pensum del programa seleccionado.
 
@@ -72,40 +75,41 @@ Ruta: **Banco de Asignaturas**
 
 1. Selecciona **Nueva asignatura** o **Nueva electiva**.
 2. Completa:
-   - **Código:** obligatorio al crear, de 1 a 8 caracteres alfanuméricos. Solo mayúsculas, números, sin espacios ni guiones. Ejemplo: `751001C`.
-   - **Nombre:** obligatorio, máximo 100 caracteres. Ejemplo: `Cálculo I`.
-   - **Créditos:** número entero. Si no se informa una asignatura queda en 0.
-   - **Horas semanales:** opcional, entero entre 1 y 20.
-   - **Facultad:** selección disponible.
-   - **Electiva:** activa el comportamiento de asignatura electiva.
-   - **Complementaria** o **Básica:** marca una sola opción, según corresponda.
+   - **Código:** de 1 a 8 caracteres alfanuméricos. Solo mayúsculas y números, sin espacios ni guiones. Ejemplo: `751001C`.
+   - **Nombre:** máximo 100 caracteres. Ejemplo: `Cálculo I`.
+   - **Horas semanales:** entero entre 1 y 20.
+   - Créditos (opcional): número entero. Si no se informa queda en 0.
+   - Escuela / Facultad (opcional).
+   - Electiva (opcional): activa el comportamiento de asignatura electiva.
+   - Complementaria o Básica (opcional): marca una sola opción, según corresponda.
 3. Guarda y revisa el listado.
 4. Para desactivar, selecciona la asignatura y confirma la operación. La asignatura se conserva en el histórico.
 
 ## Plantilla administrativa
-Ruta: **Plantilla**
+Ruta: **Gestión → Plantilla**
 
-En **Todos**, **Docentes** o **Coordinadores** puedes buscar por nombre, documento o filtros visibles.
+En **Docentes** o **Coordinadores** puedes buscar por nombre, documento o filtros visibles.
 
 ### Registrar docente
 1. Selecciona **Nuevo Docente**.
-2. Ingresa código docente, nombres, apellidos y documento.
-3. Escribe el correo institucional con dominio `@correounivalle.edu.co`.
-4. Ingresa teléfono y celular como números sin espacios. Celular válido: 7 a 10 dígitos.
-5. Selecciona tipo de docente:
+2. Ingresa **Nombres**, **Apellidos**, **Tipo de documento** y **Número de documento**.
+3. Escribe el **Correo institucional** con dominio `@correounivalle.edu.co`.
+4. Ingresa **Celular** (10 dígitos empezando por `3`, sin espacios ni `+57`) y Teléfono fijo (opcional: 7 a 10 dígitos, sin espacios).
+5. Selecciona Tipo de docente (opcional):
    - `NOMBRADO`
+   - `OCASIONAL`
    - `HORA_CATEDRA`
-6. Selecciona categoría:
+6. Selecciona Categoría (opcional):
    - `AUXILIAR`
    - `ASISTENTE`
    - `ASOCIADO`
    - `TITULAR`
-7. Selecciona facultad y guarda.
+7. Opcionalmente selecciona una o más Escuelas (o déjalo vacío) y guarda.
 
 ### Registrar coordinador
 1. Selecciona **Nuevo Coordinador**.
-2. Ingresa número de documento, nombre completo, categoría, tipo de contrato y correo institucional.
-3. Selecciona el programa académico vinculado o deja `-- Sin programa asignado --`.
+2. Ingresa **Número de documento**, **Nombre completo**, **Categoría**, **Tipo de contrato** y **Correo institucional**.
+3. Selecciona el programa académico vinculado (opcional) o deja `-- Sin programa asignado --`.
 4. Marca la cuenta como activa y guarda.
 
 ### Disponibilidad administrativa
