@@ -1,4 +1,4 @@
-# Plantilla administrativa
+﻿# Plantilla administrativa
 
 ## Buscar
 Selecciona una vista:
@@ -13,32 +13,32 @@ Puedes filtrar por nombre, documento, programa, estado o categoría. Ejemplo:
 
 ## Crear docente
 1. Selecciona **Nuevo Docente**.
-2. Código docente, recomendado único. Ejemplo: `DOC-2026-001`.
-3. Nombres y apellidos. Ejemplo: `Juan Carlos Gómez Pérez`.
-4. Tipo de documento y número. Ejemplo: `CC` y `1118234567`.
-5. Correo institucional. Debe terminar en `@correounivalle.edu.co`.
-6. Teléfono opcional: hasta 10 dígitos.
-7. Celular opcional: 7 a 10 dígitos.
-8. Tipo:
+2. **Nombres** y **Apellidos**. Ejemplo: `Juan Carlos Gómez Pérez`.
+3. **Tipo de documento** y **Número de documento**. Ejemplo: `CC` y `1118234567`.
+4. **Correo institucional**. Debe terminar en `@correounivalle.edu.co`.
+5. Teléfono fijo (opcional): 7 a 10 dígitos.
+6. **Celular:** 10 dígitos empezando por `3`, sin espacios ni `+57`.
+7. Tipo de docente (opcional):
    - `NOMBRADO`
+   - `OCASIONAL`
    - `HORA_CATEDRA`
-9. Categoría:
+8. Categoría (opcional):
    - `AUXILIAR`
    - `ASISTENTE`
    - `ASOCIADO`
    - `TITULAR`
-10. Facultad de adscripción obligatoria.
-11. Guarda y verifica el listado.
+9. Escuelas (opcional): selecciona una o más o déjalo vacío.
+10. Guarda y verifica el listado.
 
 ## Crear coordinador
 1. Selecciona **Nuevo Coordinador**.
-2. Ingresa el número de documento sin letras ni separadores.
-3. Nombre completo.
-4. Categoría y tipo de contrato disponibles.
-5. Correo institucional.
-6. Correo personal opcional.
-7. Teléfono opcional.
-8. Programa académico vinculado o `-- Sin programa asignado --`.
+2. **Número de documento** sin letras ni separadores.
+3. **Nombre completo**.
+4. **Categoría** y **Tipo de contrato** disponibles.
+5. **Correo institucional**.
+6. Correo personal (opcional).
+7. Teléfono (opcional).
+8. Programa académico vinculado (opcional) o `-- Sin programa asignado --`.
 9. Marca activo si debe ingresar al sistema.
 10. Guarda.
 

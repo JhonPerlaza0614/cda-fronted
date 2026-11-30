@@ -619,8 +619,21 @@
 .pc-filter-group {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  flex-wrap: wrap;
+  gap: 0.65rem;
   color: #64748b;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.pc-filter-group .pc-select {
+  padding-left: 0.75rem;
+  min-width: 150px;
+  max-width: 260px;
+  flex: 1 1 180px;
+  text-overflow: ellipsis;
+  overflow: hidden;
 }
 
 /* Buttons */

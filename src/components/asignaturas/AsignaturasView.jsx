@@ -162,13 +162,14 @@ export default function AsignaturasView({
     const creditsNum = isNaN(creditsParsed) || creditsParsed < 0 ? 0 : creditsParsed
 
     const horasTxt = String(formData.horas_semanales ?? '').trim()
-    let horasNum = null
-    if (horasTxt !== '') {
-      horasNum = Number(horasTxt)
-      if (!Number.isInteger(horasNum) || horasNum < 1 || horasNum > 20) {
-        onShowToast('Las horas semanales deben ser un número entero entre 1 y 20', 'error')
-        return
-      }
+    if (!horasTxt) {
+      onShowToast('Las horas semanales son obligatorias (número entero entre 1 y 20)', 'error')
+      return
+    }
+    const horasNum = Number(horasTxt)
+    if (!Number.isInteger(horasNum) || horasNum < 1 || horasNum > 20) {
+      onShowToast('Las horas semanales deben ser un número entero entre 1 y 20', 'error')
+      return
     }
 
     setSubmitting(true)
@@ -586,18 +587,19 @@ export default function AsignaturasView({
                 </div>
 
                 <div className="form-group">
-                  <label htmlFor="horas_semanales">Horas semanales</label>
+                  <label htmlFor="horas_semanales">Horas semanales *</label>
                   <input
                     id="horas_semanales"
                     type="number"
                     min="1"
                     max="20"
+                    required
                     placeholder="Ej. 4"
                     value={formData.horas_semanales}
                     onChange={(e) => setFormData({ ...formData, horas_semanales: e.target.value })}
                   />
                   <small className="form-hint">
-                    Se usa para la carga académica del docente (máximo 20 h). Sin horas definidas no se puede asignar docente a esta asignatura.
+                    Obligatorio. Se usa para la carga académica del docente (entre 1 y 20 h semanales).
                   </small>
                 </div>
               </div>

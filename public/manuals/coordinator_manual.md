@@ -1,5 +1,7 @@
 # Manual general del Coordinador
 
+> **Convención de formularios:** Los campos en **negrita** (y marcados con asterisco `*` en pantalla) son **obligatorios**.
+
 ## Inicio de sesión
 1. Inicia sesión con tu cuenta institucional.
 2. En la bienvenida verifica el **programa asignado**.
@@ -29,9 +31,9 @@ Ejemplo: si tu programa es `2839-DIU`, filtra el código base `2839` para relaci
 3. Elige jornada: `DIURNA`, `NOCTURNA` o `AMBAS`.
 4. Elige el semestre entre 1 y el número de semestres de tu programa.
 5. Filtra por `Todos los docentes` o `Sin docente asignado`.
-6. Abre **Designar** en el curso.
+6. Abre **Asignar** en el curso.
 7. Selecciona el docente y una franja de disponibilidad.
-8. Para dos sesiones, las sesiones deben estar en días diferentes.
+8. Para dos sesiones (disponible solo en cursos de 3 o más horas semanales), cada sesión corresponde a la mitad de las horas y en días diferentes.
 9. Confirma y verifica el docente asignado.
 
 Cuando reemplaces un docente, el sistema solicitará confirmación. Confirma solo después de revisar el horario y la carga restante del nuevo docente.

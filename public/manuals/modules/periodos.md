@@ -13,17 +13,18 @@ Las fechas simples se muestran como `DD/MM/AAAA`. Los plazos se muestran con fec
 
 ## Crear período
 1. Selecciona **Nuevo período académico**.
-2. Escribe el nombre, máximo 20 caracteres. Ejemplo: `2026-2`.
-3. Escribe el número de resolución. Ejemplo: `Resolución 045 de 2026`.
-4. Selecciona las fechas:
-   - Resolución.
-   - Inicio del semestre.
-   - Fin del semestre.
-   - Inicio y fin de adiciones.
-   - Inicio y fin de cancelaciones.
-5. Selecciona inicio y fin del plazo docente.
-6. Opcional: selecciona inicio y fin del plazo coordinador.
-7. Opcional: pega una dirección válida que comience por `http://` o `https://`.
+2. Selecciona **Mes inicio**, **Mes final** y **Año** (generan automáticamente el nombre del período, ejemplo: `Feb-Jul 2027`).
+3. Escribe el **Número de resolución**. Ejemplo: `RES-161-2026`.
+4. Selecciona las fechas obligatorias:
+   - **Fecha de resolución**.
+   - **Inicio del semestre**.
+   - **Fin del semestre**.
+   - **Inicio y fin de adiciones y cancelaciones**.
+   - **Inicio y fin de cancelaciones**.
+5. Selecciona **Inicio y fin del plazo docente**.
+6. Inicio del plazo coordinador (opcional).
+7. **Fin del plazo coordinador:** obligatorio, debe ser posterior al fin del plazo docente.
+7. Enlace a la resolución (opcional): pega una dirección válida que comience por `http://` o `https://`, o usa **Consultar resoluciones en Univalle** para buscarla. Si aún no está disponible, puedes agregarla después desde el detalle del período vigente con **Agregar enlace**.
 8. Confirma el resumen y selecciona **Guardar período**.
 
 Ejemplo de rangos válidos:

@@ -302,19 +302,20 @@
 }
 
 .availability-table .availability-time-heading {
-  width: 106px;
-  color: #929caf;
-  font-size: 9px;
+  width: 130px;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 800;
   letter-spacing: .06em;
   text-align: left;
 }
 
 .availability-hour-label {
-  width: 106px;
-  padding-right: 7px !important;
-  color: #77849a;
-  font-size: 9.5px;
-  font-weight: 650;
+  width: 130px;
+  padding-right: 8px !important;
+  color: #334155;
+  font-size: 12.5px;
+  font-weight: 700;
   text-align: left;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -329,7 +330,7 @@
 }
 
 .availability-table tbody td {
-  height: 20px;
+  height: 24px;
 }
 
 .availability-slot {
@@ -337,12 +338,12 @@
   align-items: center;
   justify-content: center;
   width: 100%;
-  height: 20px;
+  height: 24px;
   min-width: 0;
   padding: 0;
-  border: 1px solid #e8ecf4;
-  border-radius: 4px;
-  background: #fbfcfe;
+  border: 1.5px solid #475569;
+  border-radius: 5px;
+  background: #ffffff;
   color: #fff;
   cursor: pointer;
   touch-action: none;
@@ -351,12 +352,14 @@
 }
 
 .availability-half-hour-row .availability-hour-label {
-  color: #a0a9b8;
-  font-weight: 450;
+  color: #64748b;
+  font-size: 11.5px;
+  font-weight: 550;
 }
 
 .availability-half-hour-row .availability-slot {
   border-style: dashed;
+  border-color: #64748b;
 }
 
 .availability-hour-start .availability-slot {

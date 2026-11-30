@@ -9,7 +9,8 @@ import { listarEscuelas } from '../../services/asociacionesService'
 const MSG_SIN_CAMBIOS = 'No hay cambios para guardar'
 const MSG_ACTUALIZADO = 'Perfil actualizado'
 const MSG_ERROR_GUARDAR = 'No se pudo guardar. Intente de nuevo'
-// Celular: opcional, distinto del teléfono, 10 dígitos y empieza por 3.
+// Celular: obligatorio, distinto del teléfono fijo, 10 dígitos y empieza por 3.
+const MSG_CELULAR_OBLIGATORIO = 'El celular es obligatorio'
 const MSG_CELULAR_INVALIDO = 'El celular debe tener 10 dígitos y empezar por 3'
 
 const CORREO_REGEX = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/
@@ -32,10 +33,12 @@ function validar({ correoPersonal, telefono, celular }) {
     }
     const tel = telefono.trim()
     if (tel && !TELEFONO_REGEX.test(tel)) {
-        errores.telefono = 'El teléfono solo admite de 7 a 10 dígitos'
+        errores.telefono = 'El teléfono fijo solo admite de 7 a 10 dígitos'
     }
     const cel = celular.trim()
-    if (cel && !CELULAR_REGEX.test(cel)) {
+    if (!cel) {
+        errores.celular = MSG_CELULAR_OBLIGATORIO
+    } else if (!CELULAR_REGEX.test(cel)) {
         errores.celular = MSG_CELULAR_INVALIDO
     }
     return errores
@@ -346,7 +349,7 @@ export default function EditarPerfilDocente({ docente, onCancel, onSaved, onShow
                 {errores.correoPersonal && <span className="field-error">{errores.correoPersonal}</span>}
             </div>
             <div className="form-group">
-                <label htmlFor="perfil-telefono">Teléfono (opcional)</label>
+                <label htmlFor="perfil-telefono">Teléfono fijo (opcional)</label>
                 <input
                     id="perfil-telefono"
                     type="tel"
@@ -361,12 +364,13 @@ export default function EditarPerfilDocente({ docente, onCancel, onSaved, onShow
                 {errores.telefono && <span className="field-error">{errores.telefono}</span>}
             </div>
             <div className="form-group">
-                <label htmlFor="perfil-celular">Celular (opcional)</label>
+                <label htmlFor="perfil-celular">Celular *</label>
                 <input
                     id="perfil-celular"
                     type="tel"
                     inputMode="numeric"
                     autoComplete="tel"
+                    required
                     maxLength={10}
                     value={form.celular}
                     onChange={handleChange('celular')}
@@ -377,7 +381,7 @@ export default function EditarPerfilDocente({ docente, onCancel, onSaved, onShow
                 />
                 {errores.celular
                     ? <span id="perfil-celular-error" className="field-error">{errores.celular}</span>
-                    : <span id="perfil-celular-ayuda" className="form-hint">Solo números: 10 dígitos y empieza por 3. Puedes dejarlo vacío.</span>}
+                    : <span id="perfil-celular-ayuda" className="form-hint">Obligatorio. Solo números: 10 dígitos y empieza por 3.</span>}
             </div>
             <div className="form-group">
                 <label htmlFor="perfil-direccion">Dirección de vivienda (opcional)</label>

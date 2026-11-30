@@ -1,6 +1,16 @@
 import React, { useState, useEffect } from 'react'
 import { Plus, Search, Edit2, Trash2, BookOpen, Layers, AlertTriangle, Award, Building2 , UserCheck} from 'lucide-react'
-import { createPrograma, updatePrograma, deletePrograma, getFacultades, createFacultad, getCoordinadores } from '../../services/academicService'
+import {
+  createPrograma,
+  updatePrograma,
+  deletePrograma,
+  getFacultades,
+  createFacultad,
+  getCoordinadores,
+  getEscuelasDePrograma,
+  actualizarEscuelasDePrograma,
+} from '../../services/academicService'
+import { listarEscuelas } from '../../services/asociacionesService'
 
 export default function ProgramasView({ 
   programas, 
@@ -19,6 +29,10 @@ export default function ProgramasView({
   const [deletingProgram, setDeletingProgram] = useState(null)
   const [submitting, setSubmitting] = useState(false)
   const [facultadesList, setFacultadesList] = useState([])
+  const [escuelasList, setEscuelasList] = useState([])
+  const [codigosEscuelas, setCodigosEscuelas] = useState([])
+  const [escuelaSearch, setEscuelaSearch] = useState('')
+  const [loadingEscuelas, setLoadingEscuelas] = useState(false)
   const [coordinadoresList, setCoordinadoresList] = useState([])
   const [loadingCoordinadores, setLoadingCoordinadores] = useState(false)
   const [assignedCoordinator, setAssignedCoordinator] = useState(null)
@@ -37,6 +51,12 @@ export default function ProgramasView({
       })
       .catch(err => console.warn('Error al cargar facultades:', err))
 
+    listarEscuelas()
+      .then(data => {
+        if (Array.isArray(data)) setEscuelasList(data)
+      })
+      .catch(err => console.warn('Error al cargar escuelas:', err))
+
     // La lista de coordinadores es solo del administrador (GET /api/coordinadores responde 403 al coordinador)
     if (!canAssignCoordinator) return
     getCoordinadores()
@@ -51,7 +71,7 @@ export default function ProgramasView({
     code_program: '',
     name_program: '',
     numero_resolucion: '',
-    numero_semestre: 10,
+    numero_semestre: 0,
     id_facultad_programa: '',
     apertura: '',
     id_coordinador_nuevo: '',
@@ -115,13 +135,16 @@ export default function ProgramasView({
       code_program: '',
       name_program: '',
       numero_resolucion: '',
-      numero_semestre: 10,
+      numero_semestre: 0,
       id_facultad_programa: '',
       apertura: '',
       id_coordinador_nuevo: '',
     })
     setAssignedCoordinator(null)
     setLoadingCoordinadores(false)
+    setCodigosEscuelas([])
+    setEscuelaSearch('')
+    setLoadingEscuelas(false)
     setIsModalOpen(true)
   }
 
@@ -145,7 +168,14 @@ export default function ProgramasView({
       setAssignedCoordinator(null)
     }
 
+    setCodigosEscuelas([])
+    setEscuelaSearch('')
+    setLoadingEscuelas(true)
     setIsModalOpen(true)
+
+    getEscuelasDePrograma(prog.code_program)
+      .then((codes) => setCodigosEscuelas(Array.isArray(codes) ? codes : []))
+      .finally(() => setLoadingEscuelas(false))
 
     // Si la lista aún no estaba cargada en memoria, consultar el endpoint
     if (canAssignCoordinator && coordinadoresList.length === 0) {
@@ -206,6 +236,7 @@ export default function ProgramasView({
           id_facultad_programa: formData.id_facultad_programa ? parseInt(formData.id_facultad_programa, 10) : null,
           apertura: formData.apertura || null,
         })
+        await actualizarEscuelasDePrograma(editingProgram.code_program, codigosEscuelas)
         onShowToast('Programa actualizado correctamente', 'success')
       } else {
         if (!formData.code_program.trim()) {
@@ -213,13 +244,17 @@ export default function ProgramasView({
           setSubmitting(false)
           return
         }
-        await createPrograma({
+        const created = await createPrograma({
           ...formData,
           numero_resolucion: numeroResolucion,
           numero_semestre: numSemestres,
           id_facultad_programa: formData.id_facultad_programa ? parseInt(formData.id_facultad_programa, 10) : null,
           apertura: formData.apertura || null,
         })
+        const createdCode = created?.code_program || formData.code_program.trim().toUpperCase()
+        if (codigosEscuelas.length > 0 && createdCode) {
+          await actualizarEscuelasDePrograma(createdCode, codigosEscuelas)
+        }
         onShowToast('Programa creado exitosamente', 'success')
       }
       setIsModalOpen(false)
@@ -447,7 +482,7 @@ export default function ProgramasView({
             <form onSubmit={handleSubmit}>
               <div className="modal-body">
                 <div className="form-group">
-                  <label htmlFor="apertura">Apertura</label>
+                  <label htmlFor="apertura">Periodicidad</label>
                   <select
                     id="apertura"
                     value={formData.apertura}
@@ -458,7 +493,7 @@ export default function ProgramasView({
                     <option value="SEMESTRAL">Semestral</option>
                     <option value="ANUAL">Anual</option>
                   </select>
-                  <small className="form-hint">Campo opcional: indica la frecuencia de apertura del programa.</small>
+                  <small className="form-hint">Campo opcional: indica la periodicidad de ingreso del programa.</small>
                 </div>
 
                 <div className="form-group">
@@ -604,6 +639,77 @@ export default function ProgramasView({
                     </small>
                   </div>
                 )}
+
+                {/* Escuelas / Unidades Académicas asociadas al programa (define banco de electivas profesionales) */}
+                <div className="form-group">
+                  <label>
+                    Escuelas / Unidades Académicas (opcional — {codigosEscuelas.length} seleccionada{codigosEscuelas.length === 1 ? '' : 's'})
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Buscar escuela por código o nombre (ej. 750, Sistemas, Contabilidad)..."
+                    value={escuelaSearch}
+                    onChange={(e) => setEscuelaSearch(e.target.value)}
+                    style={{ marginBottom: '0.45rem' }}
+                  />
+                  <div
+                    style={{
+                      maxHeight: '140px',
+                      overflowY: 'auto',
+                      border: '1px solid #cbd5e1',
+                      borderRadius: '8px',
+                      padding: '0.45rem 0.65rem',
+                      backgroundColor: '#f8fafc',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.35rem',
+                    }}
+                  >
+                    {loadingEscuelas ? (
+                      <span style={{ fontSize: '0.82rem', color: '#64748b' }}>Cargando escuelas...</span>
+                    ) : (
+                      escuelasList
+                        .filter((esc) => {
+                          const q = escuelaSearch.trim().toLowerCase()
+                          if (!q) return true
+                          return `${esc.codigo} ${esc.nombre}`.toLowerCase().includes(q)
+                        })
+                        .map((esc) => {
+                          const checked = codigosEscuelas.includes(esc.codigo)
+                          return (
+                            <label
+                              key={esc.codigo}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '0.5rem',
+                                fontSize: '0.82rem',
+                                color: checked ? '#1d4ed8' : '#334155',
+                                fontWeight: checked ? 600 : 400,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={(e) => {
+                                  const next = e.target.checked
+                                    ? [...codigosEscuelas, esc.codigo]
+                                    : codigosEscuelas.filter((c) => c !== esc.codigo)
+                                  setCodigosEscuelas(next)
+                                }}
+                                style={{ width: 'auto', margin: 0 }}
+                              />
+                              <span><strong>{esc.codigo}</strong> — {esc.nombre}</span>
+                            </label>
+                          )
+                        })
+                    )}
+                  </div>
+                  <small className="form-hint">
+                    Determina qué electivas profesionales podrá programar el coordinador para este programa.
+                  </small>
+                </div>
               </div>
 
               <div className="modal-footer">

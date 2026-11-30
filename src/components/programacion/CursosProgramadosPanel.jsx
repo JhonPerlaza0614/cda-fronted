@@ -71,15 +71,17 @@ export default function CursosProgramadosPanel({
   const [guardando, setGuardando] = useState(false)
   const [confirmarDocente, setConfirmarDocente] = useState(false)
 
-  // HU-059: edición de cupos
+  // HU-059: edición de cupos y paginación (10 o 20 por página)
   const [cuposEditados, setCuposEditados] = useState({})
   const [erroresCupos, setErroresCupos] = useState({})
   const [filaEditando, setFilaEditando] = useState(null)
   const [guardandoCupos, setGuardandoCupos] = useState(false)
+  const [pageSize, setPageSize] = useState(10)
+  const [paginaActual, setPaginaActual] = useState(1)
 
-  // Exportación a Excel con confirmación
+  // Exportación a Excel
   const [mostrarModalExportar, setMostrarModalExportar] = useState(false)
-  const [confirmacionChecked, setConfirmacionChecked] = useState(false)
+  const [confirmacionChecked, setConfirmacionChecked] = useState(true)
   const [exportando, setExportando] = useState(false)
 
   const handleExportarExcel = async () => {
@@ -181,6 +183,48 @@ export default function CursosProgramadosPanel({
     setFilaEditando(curso.id)
   }
 
+  const cuposModificados = useMemo(() => {
+    return cursos.filter((c) => {
+      if (c.estado === 'EXCLUIDO') return false
+      const actual = c.cupos != null ? String(c.cupos) : ''
+      const editado = cuposEditados[c.id]
+      return editado !== undefined && String(editado).trim() !== actual
+    })
+  }, [cursos, cuposEditados])
+
+  const guardarTodosCupos = async () => {
+    if (!periodoId || guardandoCupos || !puedeEditarCupos) return
+    if (cuposModificados.length === 0) {
+      onShowToast?.('No hay cambios de cupos por guardar.', 'info')
+      return
+    }
+    const items = []
+    let hayError = false
+    for (const c of cuposModificados) {
+      const numero = validarFilaCupos(c)
+      if (numero == null) {
+        hayError = true
+      } else {
+        items.push({ cursoId: c.id, cupos: numero })
+      }
+    }
+    if (hayError || items.length === 0) {
+      onShowToast?.('Revisa los cupos con error antes de guardar.', 'warning')
+      return
+    }
+    setGuardandoCupos(true)
+    try {
+      await actualizarCupos(periodoId, items)
+      onShowToast?.(`${MSG_CUPOS_GUARDADOS} (${items.length} ${items.length === 1 ? 'grupo' : 'grupos'})`, 'success')
+      setFilaEditando(null)
+      await onCambio?.()
+    } catch (err) {
+      onShowToast?.(err.message || MSG_ERROR_CUPOS, 'error')
+    } finally {
+      setGuardandoCupos(false)
+    }
+  }
+
   const asignaturas = useMemo(() => {
     const mapa = new Map()
     for (const c of cursos) {
@@ -215,6 +259,18 @@ export default function CursosProgramadosPanel({
 
   const totalRevision = cursos.filter((c) => c.requiereRevision).length
   const totalExcluidos = cursos.filter((c) => c.estado === 'EXCLUIDO').length
+
+  useEffect(() => {
+    setPaginaActual(1)
+  }, [busqueda, filtroPrograma, filtroAsignatura, filtroJornada, filtroTipo, pageSize])
+
+  const totalPaginas = Math.max(1, Math.ceil(filtrados.length / pageSize))
+  const paginaSegura = Math.min(paginaActual, totalPaginas)
+  const inicioPagina = (paginaSegura - 1) * pageSize
+  const cursosPaginados = useMemo(
+    () => filtrados.slice(inicioPagina, inicioPagina + pageSize),
+    [filtrados, inicioPagina, pageSize]
+  )
 
   const cerrarAjuste = () => {
     setAjuste(null)
@@ -424,6 +480,58 @@ export default function CursosProgramadosPanel({
         </div>
       )}
 
+      {/* Barra superior: aviso de cupos máximos + paginación 10/20 + botón Guardar cupos */}
+      <div
+        className="pc-cupos-actions-bar"
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '0.75rem',
+          marginBottom: '0.75rem',
+          padding: '0.65rem 0.9rem',
+          background: '#f8fafc',
+          border: '1px solid #e2e8f0',
+          borderRadius: '8px'
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+          {puedeEditarCupos && (
+            <span className="pc-text-muted" style={{ fontSize: '0.84rem', fontWeight: 500 }}>
+              Máximo permitido: <strong>{maxCupos}</strong> cupos por grupo.
+            </span>
+          )}
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.84rem', color: '#475569' }}>
+            <span>Mostrar</span>
+            <select
+              value={pageSize}
+              onChange={(e) => setPageSize(Number(e.target.value))}
+              className="pc-select-sm"
+              aria-label="Cursos por página"
+            >
+              <option value={10}>10</option>
+              <option value={20}>20</option>
+            </select>
+            <span>por página ({filtrados.length} total)</span>
+          </label>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+          {puedeEditarCupos && (
+            <button
+              type="button"
+              className="pc-btn pc-btn-primary pc-btn-sm"
+              onClick={guardarTodosCupos}
+              disabled={guardandoCupos || cuposModificados.length === 0}
+            >
+              {guardandoCupos ? <RefreshCw size={14} className="pc-spin" /> : <Check size={14} />}
+              <span>Guardar cupos{cuposModificados.length > 0 ? ` (${cuposModificados.length})` : ''}</span>
+            </button>
+          )}
+        </div>
+      </div>
+
       <div className="pc-table-wrapper">
         <table className="pc-table">
           <thead>
@@ -453,7 +561,7 @@ export default function CursosProgramadosPanel({
                 </td>
               </tr>
             ) : (
-              filtrados.map((curso) => {
+              cursosPaginados.map((curso) => {
                 const excluido = curso.estado === 'EXCLUIDO'
                 return (
                   <tr
@@ -525,7 +633,8 @@ export default function CursosProgramadosPanel({
                             className={`pc-input pc-input-cupos ${erroresCupos[curso.id] ? 'pc-input-error' : ''}`}
                             value={valorCupo(curso)}
                             onChange={(e) => cambiarCupo(curso.id, e.target.value)}
-                            disabled={guardandoCupos || filaEditando !== curso.id}
+                            disabled={guardandoCupos}
+                            placeholder={`1-${maxCupos}`}
                             aria-label={`Cupos de ${curso.nombreAsignatura} grupo ${curso.grupo ?? ''}`}
                           />
                           {erroresCupos[curso.id] && (
@@ -598,13 +707,58 @@ export default function CursosProgramadosPanel({
         </table>
       </div>
 
-      {puedeEditarCupos && (
-        <div className="pc-cupos-actions-bar">
-          <span className="pc-text-muted">
-            Máximo permitido: {maxCupos} cupos por grupo. Use el lápiz de cada fila y luego «Listo» para guardar ese grupo.
+      {/* Barra inferior: paginación + botón Guardar cupos */}
+      <div
+        className="pc-cupos-actions-bar"
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '0.75rem',
+          marginTop: '0.75rem'
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+          <span className="pc-text-muted" style={{ fontSize: '0.84rem' }}>
+            {filtrados.length === 0
+              ? '0 cursos'
+              : `Mostrando ${inicioPagina + 1}–${Math.min(inicioPagina + pageSize, filtrados.length)} de ${filtrados.length} (página ${paginaSegura} de ${totalPaginas})`}
           </span>
+          {totalPaginas > 1 && (
+            <>
+              <button
+                type="button"
+                className="pc-btn pc-btn-secondary pc-btn-sm"
+                onClick={() => setPaginaActual((p) => Math.max(1, p - 1))}
+                disabled={paginaSegura <= 1}
+              >
+                Anterior
+              </button>
+              <button
+                type="button"
+                className="pc-btn pc-btn-secondary pc-btn-sm"
+                onClick={() => setPaginaActual((p) => Math.min(totalPaginas, p + 1))}
+                disabled={paginaSegura >= totalPaginas}
+              >
+                Siguiente
+              </button>
+            </>
+          )}
         </div>
-      )}
+
+        {puedeEditarCupos && (
+          <button
+            type="button"
+            className="pc-btn pc-btn-primary pc-btn-sm"
+            onClick={guardarTodosCupos}
+            disabled={guardandoCupos || cuposModificados.length === 0}
+          >
+            {guardandoCupos ? <RefreshCw size={14} className="pc-spin" /> : <Check size={14} />}
+            <span>Guardar cupos{cuposModificados.length > 0 ? ` (${cuposModificados.length})` : ''}</span>
+          </button>
+        )}
+      </div>
 
       {ajuste && (
         <div className="pc-modal-backdrop">
@@ -832,18 +986,6 @@ export default function CursosProgramadosPanel({
                   Intensidad Horaria, Cédula, Nombre, Categoría y Vinculación del Docente, y Horario completo en 1 o 2 días.
                 </p>
               </div>
-
-              <label className="pc-export-checkbox-label">
-                <input
-                  type="checkbox"
-                  className="pc-export-checkbox"
-                  checked={confirmacionChecked}
-                  onChange={(e) => setConfirmacionChecked(e.target.checked)}
-                />
-                <span style={{ fontSize: '0.875rem', fontWeight: 600, color: '#1e293b' }}>
-                  Confirmo que la información de la programación está completa y correcta.
-                </span>
-              </label>
             </div>
             <div className="pc-modal-footer">
               <button
@@ -857,7 +999,7 @@ export default function CursosProgramadosPanel({
               <button
                 type="button"
                 className="pc-btn pc-btn-success"
-                disabled={!confirmacionChecked || exportando}
+                disabled={exportando}
                 onClick={handleExportarExcel}
               >
                 {exportando ? (

@@ -18,9 +18,11 @@ import {
   CheckCircle2,
   XCircle,
   ChevronDown,
-  CalendarPlus
+  CalendarPlus,
+  Upload
 } from 'lucide-react'
-import { getEvaluacionesPorDocente, guardarEvaluacionDocente } from '../../services/docenteService'
+import { getEvaluacionesPorDocente, guardarEvaluacionDocente, importarDocentesCsv } from '../../services/docenteService'
+import { listarEscuelas } from '../../services/asociacionesService'
 import { getPeriodos, ESTADOS_PERIODO } from '../../services/periodosService'
 import {
   getCoordinadores,
@@ -32,8 +34,6 @@ import {
   createDocente,
   updateDocente,
   toggleDocenteEstado,
-  getCategorias,
-  getTiposContrato,
   getFacultades
 } from '../../services/academicService'
 
@@ -49,6 +49,32 @@ import CargaDocente, { CargaBarra } from '../cargaDocente/CargaDocente'
  * visualizar la ficha detallada, alternar el estado (Activo/Inactivo)
  * y registrar nuevos docentes o coordinadores.
  */
+const TIPO_DOCENTE_LABEL = {
+  NOMBRADO: 'Nombrado',
+  OCASIONAL: 'Ocasional',
+  CATEDRA: 'Hora cátedra',
+  HORA_CATEDRA: 'Hora cátedra',
+}
+
+const CATEGORIA_LABEL = {
+  AUXILIAR: 'Auxiliar',
+  ASISTENTE: 'Asistente',
+  ASOCIADO: 'Asociado',
+  TITULAR: 'Titular',
+}
+
+const formatTipoDocente = (raw) => {
+  if (!raw) return 'No asignado'
+  const key = String(raw).trim().toUpperCase().replace(/\s+/g, '_')
+  return TIPO_DOCENTE_LABEL[key] || raw
+}
+
+const formatCategoria = (raw) => {
+  if (!raw) return 'No asignada'
+  const key = String(raw).trim().toUpperCase().replace(/^PROFESOR\s+/, '')
+  return CATEGORIA_LABEL[key] || raw
+}
+
 export default function PlantillaView({ programas = [], onShowToast, onRegistrarDisponibilidad }) {
   // --- Estados de datos ---
   const [coordinadores, setCoordinadores] = useState([])
@@ -56,6 +82,8 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
   const [categoriasList, setCategoriasList] = useState([])
   const [tiposContratoList, setTiposContratoList] = useState([])
   const [facultadesList, setFacultadesList] = useState([])
+  const [escuelasList, setEscuelasList] = useState([])
+  const [escuelaSearch, setEscuelaSearch] = useState('')
   const [loading, setLoading] = useState(true)
 
   // --- Carga horaria por período ---
@@ -65,9 +93,10 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
   const [limiteCarga, setLimiteCarga] = useState(20)
 
   // --- Filtros y Navegación ---
-  const [activeSubTab, setActiveSubTab] = useState('todos') // 'todos' | 'docentes' | 'coordinadores'
+  const [activeSubTab, setActiveSubTab] = useState('docentes') // 'docentes' | 'coordinadores'
   const [searchTerm, setSearchTerm] = useState('')
   const [filterPrograma, setFilterPrograma] = useState('')
+  const [filterEscuela, setFilterEscuela] = useState('')
   const [filterEstado, setFilterEstado] = useState('todos') // 'todos' | 'activo' | 'inactivo'
   const [filterCategoria, setFilterCategoria] = useState('')
 
@@ -79,6 +108,8 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
   const [isDocenteModalOpen, setIsDocenteModalOpen] = useState(false)
   const [editingDocente, setEditingDocente] = useState(null)
   const [submitting, setSubmitting] = useState(false)
+  const [importandoCsv, setImportandoCsv] = useState(false)
+  const csvInputRef = React.useRef(null)
   const [openActionsId, setOpenActionsId] = useState(null)
   const [evaluationProfile, setEvaluationProfile] = useState(null)
   const [evaluationPeriod, setEvaluationPeriod] = useState(null)
@@ -101,7 +132,6 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
 
   // Formulario de Docente
   const [docenteFormData, setDocenteFormData] = useState({
-    codigo: '',
     nombres: '',
     apellidos: '',
     tipo_documento: 'CC',
@@ -112,32 +142,29 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
     direccion: '',
     tipo_docente: '',
     categoria: '',
-    id_facultad: '',
+    codigos_escuelas: [],
   })
 
   // --- Carga inicial y recarga ---
   const loadAllData = useCallback(async () => {
     setLoading(true)
     try {
-      const [coordsRes, docsRes, catsRes, contratosRes, facsRes] = await Promise.allSettled([
+      const [coordsRes, docsRes, facsRes, escRes] = await Promise.allSettled([
         getCoordinadores(),
         getDocentes(),
-        getCategorias(),
-        getTiposContrato(),
         getFacultades(),
+        listarEscuelas(),
       ])
+
+      if (escRes.status === 'fulfilled' && Array.isArray(escRes.value)) {
+        setEscuelasList(escRes.value)
+      }
 
       if (coordsRes.status === 'fulfilled' && Array.isArray(coordsRes.value)) {
         setCoordinadores(coordsRes.value)
       }
       if (docsRes.status === 'fulfilled' && Array.isArray(docsRes.value)) {
         setDocentes(docsRes.value)
-      }
-      if (catsRes.status === 'fulfilled' && Array.isArray(catsRes.value)) {
-        setCategoriasList(catsRes.value)
-      }
-      if (contratosRes.status === 'fulfilled' && Array.isArray(contratosRes.value)) {
-        setTiposContratoList(contratosRes.value)
       }
       if (facsRes.status === 'fulfilled' && Array.isArray(facsRes.value)) {
         setFacultadesList(facsRes.value.filter(f => f.id !== 2 && f.id !== 3))
@@ -227,6 +254,10 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
       celular: d.celular,
       direccion: d.direccion,
       codeProgram: d.code_program,
+      escuelas: Array.isArray(d.escuelas) ? d.escuelas : [],
+      escuelasTexto: Array.isArray(d.escuelas) && d.escuelas.length > 0
+        ? d.escuelas.map((e) => `${e.codigo} - ${e.nombre}`).join(', ')
+        : '',
       idFacultad: d.id_facultad,
       nombreFacultad:
         d.nombre_facultad ||
@@ -234,8 +265,10 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
         d.nombre_programa ||
         d.name_program,
       nameProgram: d.nombre_programa || d.name_program,
-      categoria: d.categoria || 'No asignada',
-      tipoContrato: d.tipo_docente || 'No asignado',
+      categoria: formatCategoria(d.categoria),
+      categoriaRaw: d.categoria || '',
+      tipoContrato: formatTipoDocente(d.tipo_docente || d.tipoDocente),
+      tipoDocenteRaw: d.tipo_docente || d.tipoDocente || '',
       activo: d.estado !== false,
       createdAt: d.created_at,
       rawObject: d,
@@ -255,8 +288,14 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
       if (filterEstado === 'activo' && !item.activo) return false
       if (filterEstado === 'inactivo' && item.activo) return false
 
-      // Programa
-      if (filterPrograma && item.codeProgram !== filterPrograma) return false
+      // Escuela (docentes) o Programa (coordinadores)
+      if (activeSubTab === 'docentes') {
+        if (filterEscuela && !(Array.isArray(item.escuelas) && item.escuelas.some(e => e.codigo === filterEscuela))) {
+          return false
+        }
+      } else if (filterPrograma && item.codeProgram !== filterPrograma) {
+        return false
+      }
 
       // Categoría
       if (filterCategoria && item.categoria.toLowerCase() !== filterCategoria.toLowerCase()) return false
@@ -271,12 +310,27 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
         const matchEmailPers = item.correoPersonal?.toLowerCase().includes(query)
         const matchProg = item.nameProgram?.toLowerCase().includes(query)
         const matchFac = item.nombreFacultad?.toLowerCase().includes(query)
-        return matchName || matchId || matchCode || matchEmailInst || matchEmailPers || matchProg || matchFac
+        const matchEsc = item.escuelasTexto?.toLowerCase().includes(query)
+        return matchName || matchId || matchCode || matchEmailInst || matchEmailPers || matchProg || matchFac || matchEsc
       }
 
       return true
     })
-  }, [unifiedList, activeSubTab, filterEstado, filterPrograma, filterCategoria, searchTerm])
+  }, [unifiedList, activeSubTab, filterEstado, filterPrograma, filterEscuela, filterCategoria, searchTerm])
+
+  // Paginación de tarjetas (24 por página) para evitar renderizar 200+ cards al tiempo
+  const PAGE_SIZE = 24
+  const [currentPage, setCurrentPage] = useState(1)
+  useEffect(() => {
+    setCurrentPage(1)
+  }, [activeSubTab, filterEstado, filterPrograma, filterEscuela, filterCategoria, searchTerm])
+
+  const totalPages = Math.max(1, Math.ceil(filteredProfiles.length / PAGE_SIZE))
+  const safePage = Math.min(currentPage, totalPages)
+  const paginatedProfiles = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE
+    return filteredProfiles.slice(start, start + PAGE_SIZE)
+  }, [filteredProfiles, safePage])
 
   // --- Métricas de Resumen ---
   const metrics = useMemo(() => {
@@ -470,10 +524,10 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
 
   // --- Manejo de Docente: Abrir Modal Crear / Editar ---
   const handleOpenDocenteModal = (docente = null) => {
+    setEscuelaSearch('')
     if (docente) {
       setEditingDocente(docente)
       setDocenteFormData({
-        codigo: docente.codigo || '',
         nombres: docente.nombres || '',
         apellidos: docente.apellidos || '',
         tipo_documento: docente.tipo_documento || 'CC',
@@ -482,14 +536,13 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
         telefono: docente.telefono || '',
         celular: docente.celular || '',
         direccion: docente.direccion || '',
-        tipo_docente: docente.tipo_docente || '',
+        tipo_docente: docente.tipo_docente === 'CATEDRA' ? 'HORA_CATEDRA' : (docente.tipo_docente || ''),
         categoria: docente.categoria || '',
-        id_facultad: docente.id_facultad ? String(docente.id_facultad) : '',
+        codigos_escuelas: Array.isArray(docente.escuelas) ? docente.escuelas.map((e) => e.codigo) : [],
       })
     } else {
       setEditingDocente(null)
       setDocenteFormData({
-        codigo: '',
         nombres: '',
         apellidos: '',
         tipo_documento: 'CC',
@@ -500,7 +553,7 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
         direccion: '',
         tipo_docente: '',
         categoria: '',
-        id_facultad: '',
+        codigos_escuelas: [],
       })
     }
     setIsDocenteModalOpen(true)
@@ -509,22 +562,21 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
   // Guardar Docente
   const handleSaveDocente = async (e) => {
     e.preventDefault()
-    if (!/^[0-9]+$/.test(docenteFormData.codigo.trim())) {
-      onShowToast?.('El código del docente solo puede contener números', 'warning')
-      return
-    }
     if (docenteFormData.telefono.trim() && !/^[0-9]{7,10}$/.test(docenteFormData.telefono.trim())) {
-      onShowToast?.('El teléfono solo admite de 7 a 10 dígitos', 'warning')
+      onShowToast?.('El teléfono fijo solo admite de 7 a 10 dígitos', 'warning')
       return
     }
-    if (docenteFormData.celular.trim() && !/^3[0-9]{9}$/.test(docenteFormData.celular.trim())) {
+    if (!docenteFormData.celular.trim()) {
+      onShowToast?.('El celular es obligatorio', 'warning')
+      return
+    }
+    if (!/^3[0-9]{9}$/.test(docenteFormData.celular.trim())) {
       onShowToast?.('El celular debe tener 10 dígitos y empezar por 3', 'warning')
       return
     }
     setSubmitting(true)
     try {
       const payload = {
-        codigo: docenteFormData.codigo.trim(),
         nombres: docenteFormData.nombres.trim(),
         apellidos: docenteFormData.apellidos.trim(),
         tipo_documento: docenteFormData.tipo_documento,
@@ -535,7 +587,7 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
         direccion: docenteFormData.direccion.trim() || null,
         tipo_docente: docenteFormData.tipo_docente || null,
         categoria: docenteFormData.categoria || null,
-        id_facultad: docenteFormData.id_facultad ? parseInt(docenteFormData.id_facultad, 10) : null,
+        codigos_escuelas: docenteFormData.codigos_escuelas,
       }
 
       if (editingDocente) {
@@ -548,7 +600,6 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
         }
         if (!changes.tipo_docente) delete changes.tipo_docente
         if (!changes.categoria) delete changes.categoria
-        if (!changes.id_facultad) delete changes.id_facultad
         const updated = await updateDocente(editingDocente.id, changes)
         setDocentes(prev => prev.map(d => (d.id === editingDocente.id ? { ...d, ...updated } : d)))
         if (onShowToast) onShowToast('Docente actualizado con éxito', 'success')
@@ -626,6 +677,48 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
           >
             <RefreshCw size={16} className={loading ? 'spin' : ''} />
             <span>Actualizar</span>
+          </button>
+
+          <input
+            ref={csvInputRef}
+            type="file"
+            accept=".csv,text/csv"
+            style={{ display: 'none' }}
+            onChange={async (e) => {
+              const file = e.target.files?.[0]
+              e.target.value = ''
+              if (!file) return
+              setImportandoCsv(true)
+              try {
+                const res = await importarDocentesCsv(file)
+                const msg = `Plantilla importada: ${res.creados} creados, ${res.actualizados} actualizados${res.omitidos ? `, ${res.omitidos} omitidos` : ''}. Usuarios sincronizados.`
+                onShowToast?.(msg, res.omitidos > 0 ? 'warning' : 'success')
+                await loadAllData()
+              } catch (err) {
+                onShowToast?.(err.message || 'No se pudo importar la plantilla CSV', 'error')
+              } finally {
+                setImportandoCsv(false)
+              }
+            }}
+          />
+
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={importandoCsv}
+            onClick={() => csvInputRef.current?.click()}
+            title="Subir archivo CSV de docentes para crear perfiles y usuarios automáticamente"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.5rem',
+              backgroundColor: '#064e3b',
+              color: '#a7f3d0',
+              border: '1px solid #10b981',
+            }}
+          >
+            {importandoCsv ? <RefreshCw size={16} className="spin" /> : <Upload size={16} />}
+            <span>{importandoCsv ? 'Importando...' : 'Subir plantilla CSV'}</span>
           </button>
 
           <button
@@ -831,27 +924,6 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
         }}
       >
         <button
-          onClick={() => setActiveSubTab('todos')}
-          style={{
-            border: 'none',
-            borderBottom: activeSubTab === 'todos' ? '2px solid #1e293b' : '2px solid transparent',
-            backgroundColor: activeSubTab === 'todos' ? '#1e293b' : 'transparent',
-            borderRadius: '8px 8px 0 0',
-            color: activeSubTab === 'todos' ? '#ffffff' : '#64748b',
-            padding: '0.75rem 1.25rem',
-            fontWeight: 600,
-            cursor: 'pointer',
-            fontSize: '0.95rem',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.5rem',
-          }}
-        >
-          <Users size={18} />
-          <span>Toda la Plantilla ({unifiedList.length})</span>
-        </button>
-
-        <button
           onClick={() => setActiveSubTab('docentes')}
           style={{
             border: 'none',
@@ -937,26 +1009,49 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
         </div>
 
         <div style={{ flex: '1 1 200px' }}>
-          <select
-            value={filterPrograma}
-            onChange={(e) => setFilterPrograma(e.target.value)}
-            style={{
-              width: '100%',
-              padding: '0.55rem 0.75rem',
-              backgroundColor: '#111827',
-              border: '1px solid #374151',
-              borderRadius: '6px',
-              color: '#f9fafb',
-              fontSize: '0.9rem',
-            }}
-          >
-            <option value="">Todos los Programas</option>
-            {programas.map(p => (
-              <option key={p.code_program} value={p.code_program}>
-                {p.name_program} ({p.code_program})
-              </option>
-            ))}
-          </select>
+          {activeSubTab === 'docentes' ? (
+            <select
+              value={filterEscuela}
+              onChange={(e) => setFilterEscuela(e.target.value)}
+              style={{
+                width: '100%',
+                padding: '0.55rem 0.75rem',
+                backgroundColor: '#111827',
+                border: '1px solid #374151',
+                borderRadius: '6px',
+                color: '#f9fafb',
+                fontSize: '0.9rem',
+              }}
+            >
+              <option value="">Todas las Escuelas</option>
+              {escuelasList.map(esc => (
+                <option key={esc.codigo} value={esc.codigo}>
+                  {esc.codigo} - {esc.nombre}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <select
+              value={filterPrograma}
+              onChange={(e) => setFilterPrograma(e.target.value)}
+              style={{
+                width: '100%',
+                padding: '0.55rem 0.75rem',
+                backgroundColor: '#111827',
+                border: '1px solid #374151',
+                borderRadius: '6px',
+                color: '#f9fafb',
+                fontSize: '0.9rem',
+              }}
+            >
+              <option value="">Todos los Programas</option>
+              {programas.map(p => (
+                <option key={p.code_program} value={p.code_program}>
+                  {p.name_program} ({p.code_program})
+                </option>
+              ))}
+            </select>
+          )}
         </div>
 
         <div style={{ flex: '0 1 160px' }}>
@@ -1026,11 +1121,12 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
           </select>
         </div>
 
-        {(searchTerm || filterPrograma || filterEstado !== 'todos' || filterCategoria) && (
+        {(searchTerm || filterPrograma || filterEscuela || filterEstado !== 'todos' || filterCategoria) && (
           <button
             onClick={() => {
               setSearchTerm('')
               setFilterPrograma('')
+              setFilterEscuela('')
               setFilterEstado('todos')
               setFilterCategoria('')
             }}
@@ -1049,11 +1145,34 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
         )}
       </div>
 
-      {/* 5. Contador de Resultados */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+      {/* 5. Contador de Resultados y Paginación superior */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.5rem' }}>
         <span style={{ fontSize: '0.88rem', color: '#9ca3af' }}>
-          Mostrando <strong>{filteredProfiles.length}</strong> de {unifiedList.length} registros en plantilla
+          Mostrando <strong>{paginatedProfiles.length}</strong> de <strong>{filteredProfiles.length}</strong> registros filtrados ({unifiedList.length} en total)
         </span>
+        {totalPages > 1 && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+            <button
+              type="button"
+              className="btn-secondary btn-sm"
+              disabled={safePage <= 1}
+              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+            >
+              Anterior
+            </button>
+            <span style={{ fontSize: '0.84rem', color: '#d1d5db' }}>
+              Página <strong>{safePage}</strong> de {totalPages}
+            </span>
+            <button
+              type="button"
+              className="btn-secondary btn-sm"
+              disabled={safePage >= totalPages}
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+            >
+              Siguiente
+            </button>
+          </div>
+        )}
       </div>
 
       {/* 6. Listado / Grid de Tarjetas de Perfil */}
@@ -1076,12 +1195,13 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
           <UserX size={48} style={{ margin: '0 auto 1rem auto', opacity: 0.5 }} />
           <h3 style={{ color: '#f3f4f6', margin: '0 0 0.5rem 0' }}>No se encontraron registros</h3>
           <p style={{ margin: 0 }}>
-            {searchTerm || filterPrograma || filterEstado !== 'todos'
+            {searchTerm || filterPrograma || filterEscuela || filterEstado !== 'todos'
               ? 'Intenta ajustar los filtros de búsqueda para ver más resultados.'
               : 'Aún no hay personal registrado en este módulo.'}
           </p>
         </div>
       ) : (
+        <>
         <div
           style={{
             display: 'grid',
@@ -1089,7 +1209,7 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
             gap: '1.25rem',
           }}
         >
-          {filteredProfiles.map(profile => {
+          {paginatedProfiles.map(profile => {
             const isCoord = profile.tipoRol === 'COORDINADOR'
             const roleColor = isCoord ? '#c084fc' : '#60a5fa'
             const roleBg = isCoord ? '#3b2d54' : '#1e3a5f'
@@ -1227,7 +1347,7 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
                     )}
 
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem' }}>
-                      <span style={{ color: '#9ca3af', flexShrink: 0 }}>{isCoord ? 'Programa:' : 'Facultad:'}</span>
+                      <span style={{ color: '#9ca3af', flexShrink: 0 }}>{isCoord ? 'Programa:' : 'Escuelas:'}</span>
                       <span
                         style={{
                           fontWeight: 500,
@@ -1237,9 +1357,9 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
                           overflow: 'hidden',
                           textOverflow: 'ellipsis',
                         }}
-                        title={isCoord ? (profile.nameProgram || 'Sin asignar') : (profile.nombreFacultad || 'Sin facultad asignada')}
+                        title={isCoord ? (profile.nameProgram || 'Sin asignar') : (profile.escuelasTexto || 'Sin escuelas asignadas')}
                       >
-                        {isCoord ? (profile.nameProgram || 'Sin programa asignado') : (profile.nombreFacultad || 'Sin facultad asignada')}
+                        {isCoord ? (profile.nameProgram || 'Sin programa asignado') : (profile.escuelasTexto || 'Sin escuelas asignadas')}
                       </span>
                     </div>
 
@@ -1266,15 +1386,41 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
                       </span>
                     </div>
 
-                    {!isCoord && periodoId && (
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
-                        <span style={{ color: '#9ca3af', flexShrink: 0 }}>Carga:</span>
-                        <CargaBarra
-                          total={cargaPorDocente[profile.rawId]?.total_horas ?? 0}
-                          limite={cargaPorDocente[profile.rawId]?.limite ?? limiteCarga}
-                        />
-                      </div>
-                    )}
+                    {!isCoord && periodoId && (() => {
+                      const totalHoras = cargaPorDocente[profile.rawId]?.total_horas ?? 0
+                      const limiteDoc = cargaPorDocente[profile.rawId]?.limite ?? limiteCarga
+                      const periodoActualEsVigente = periodos.some(
+                        p => String(p.id) === String(periodoId) && (p.vigente || p.estado === ESTADOS_PERIODO.VIGENTE)
+                      )
+                      return (
+                        <>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+                            <span style={{ color: '#9ca3af', flexShrink: 0 }}>Carga:</span>
+                            <CargaBarra total={totalHoras} limite={limiteDoc} />
+                          </div>
+                          {periodoActualEsVigente && totalHoras === 0 && (
+                            <div
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.35rem',
+                                marginTop: '0.15rem',
+                                padding: '0.28rem 0.55rem',
+                                borderRadius: '6px',
+                                backgroundColor: 'rgba(245, 158, 11, 0.14)',
+                                border: '1px solid rgba(245, 158, 11, 0.35)',
+                                color: '#fbbf24',
+                                fontSize: '0.76rem',
+                                fontWeight: 600,
+                              }}
+                            >
+                              <AlertTriangle size={13} style={{ flexShrink: 0 }} />
+                              <span>Falta asignar horas para este período</span>
+                            </div>
+                          )}
+                        </>
+                      )
+                    })()}
 
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginTop: '0.2rem' }}>
                       <Mail size={14} style={{ color: '#9ca3af', flexShrink: 0 }} />
@@ -1483,6 +1629,30 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
             )
           })}
         </div>
+        {totalPages > 1 && (
+          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '0.6rem', marginTop: '1.25rem' }}>
+            <button
+              type="button"
+              className="btn-secondary btn-sm"
+              disabled={safePage <= 1}
+              onClick={() => { setCurrentPage((p) => Math.max(1, p - 1)); window.scrollTo({ top: 0, behavior: 'smooth' }) }}
+            >
+              Anterior
+            </button>
+            <span style={{ fontSize: '0.86rem', color: '#d1d5db' }}>
+              Página <strong>{safePage}</strong> de {totalPages}
+            </span>
+            <button
+              type="button"
+              className="btn-secondary btn-sm"
+              disabled={safePage >= totalPages}
+              onClick={() => { setCurrentPage((p) => Math.min(totalPages, p + 1)); window.scrollTo({ top: 0, behavior: 'smooth' }) }}
+            >
+              Siguiente
+            </button>
+          </div>
+        )}
+        </>
       )}
 
       {evaluationProfile && (
@@ -1721,12 +1891,12 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.85rem', fontSize: '0.9rem' }}>
                   <div style={{ gridColumn: 'span 2' }}>
                     <span style={{ color: '#9ca3af', display: 'block', fontSize: '0.78rem' }}>
-                      {selectedProfile.tipoRol === 'COORDINADOR' ? 'Programa Académico' : 'Facultad de Adscripción'}
+                      {selectedProfile.tipoRol === 'COORDINADOR' ? 'Programa Académico' : 'Escuelas / Unidades Académicas'}
                     </span>
                     <strong style={{ color: '#f3f4f6' }}>
                       {selectedProfile.tipoRol === 'COORDINADOR'
                         ? (selectedProfile.nameProgram ? `${selectedProfile.nameProgram} (${selectedProfile.codeProgram})` : 'Sin programa académico asignado')
-                        : (selectedProfile.nombreFacultad || 'Sin facultad asignada')}
+                        : (selectedProfile.escuelasTexto || 'Sin escuelas asignadas')}
                     </strong>
                   </div>
                   <div>
@@ -1781,7 +1951,7 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
                   {selectedProfile.telefono && (
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                       <Phone size={16} style={{ color: '#9ca3af' }} />
-                      <span style={{ color: '#9ca3af' }}>Teléfono:</span>
+                      <span style={{ color: '#9ca3af' }}>Teléfono fijo:</span>
                       <a
                         href={`tel:${selectedProfile.telefono}`}
                         style={{ color: '#93c5fd', textDecoration: 'none' }}
@@ -2049,22 +2219,6 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
 
             <form onSubmit={handleSaveDocente}>
               <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-                {/* Código Docente */}
-                <div className="form-group">
-                  <label style={{ color: '#e5e7eb' }}>Código Docente *</label>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={20}
-                    required
-                    disabled={!!editingDocente}
-                    placeholder="Ej. 2456904"
-                    value={docenteFormData.codigo}
-                    onChange={(e) => setDocenteFormData({ ...docenteFormData, codigo: e.target.value.replace(/\D/g, '').slice(0, 20) })}
-                    style={{ backgroundColor: '#111827', border: '1px solid #374151', color: '#f9fafb' }}
-                  />
-                </div>
-
                 {/* Nombres y Apellidos */}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.75rem' }}>
                   <div className="form-group">
@@ -2121,9 +2275,9 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
                   </small>
                 </div>
 
-                {/* Teléfono */}
+                {/* Teléfono fijo */}
                 <div className="form-group">
-                  <label style={{ color: '#e5e7eb' }}>Teléfono</label>
+                  <label style={{ color: '#e5e7eb' }}>Teléfono fijo (opcional)</label>
                   <input
                     type="tel"
                     inputMode="numeric"
@@ -2140,10 +2294,11 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
 
                 {/* Celular */}
                 <div className="form-group">
-                  <label style={{ color: '#e5e7eb' }}>Celular</label>
+                  <label style={{ color: '#e5e7eb' }}>Celular *</label>
                   <input
                     type="tel"
                     inputMode="numeric"
+                    required
                     maxLength={10}
                     placeholder="Ej. 3129876543"
                     value={docenteFormData.celular}
@@ -2154,7 +2309,7 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
                     style={{ backgroundColor: '#111827', border: '1px solid #374151', color: '#f9fafb' }}
                   />
                   <small style={{ color: '#9ca3af', fontSize: '0.75rem' }}>
-                    Opcional. Debe tener 10 dígitos y empezar por 3, sin espacios ni +57.
+                    Obligatorio. Debe tener 10 dígitos y empezar por 3, sin espacios ni +57.
                   </small>
                 </div>
 
@@ -2182,6 +2337,7 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
                     >
                       <option value="">-- Sin especificar --</option>
                       <option value="NOMBRADO">NOMBRADO</option>
+                      <option value="OCASIONAL">OCASIONAL</option>
                       <option value="HORA_CATEDRA">HORA CÁTEDRA</option>
                     </select>
                   </div>
@@ -2202,21 +2358,69 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
                   </div>
                 </div>
 
-                {/* Facultad de Adscripción */}
+                {/* Escuelas / Unidades Académicas (selección múltiple) */}
                 <div className="form-group">
-                  <label style={{ color: '#e5e7eb' }}>Facultad de Adscripción</label>
-                  <select
-                    value={docenteFormData.id_facultad}
-                    onChange={(e) => setDocenteFormData({ ...docenteFormData, id_facultad: e.target.value })}
-                    style={{ backgroundColor: '#111827', border: '1px solid #374151', color: '#f9fafb' }}
+                  <label style={{ color: '#e5e7eb' }}>
+                    Escuelas / Unidades Académicas (opcional — {docenteFormData.codigos_escuelas.length} seleccionada{docenteFormData.codigos_escuelas.length === 1 ? '' : 's'})
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Buscar escuela por código o nombre (ej. 750, Sistemas, Administración)..."
+                    value={escuelaSearch}
+                    onChange={(e) => setEscuelaSearch(e.target.value)}
+                    style={{ backgroundColor: '#111827', border: '1px solid #374151', color: '#f9fafb', marginBottom: '0.45rem' }}
+                  />
+                  <div
+                    style={{
+                      maxHeight: '150px',
+                      overflowY: 'auto',
+                      border: '1px solid #374151',
+                      borderRadius: '8px',
+                      padding: '0.4rem 0.6rem',
+                      backgroundColor: '#111827',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.35rem',
+                    }}
                   >
-                    <option value="">-- Seleccionar Facultad --</option>
-                    {facultadesList.map(f => (
-                      <option key={f.id} value={String(f.id)}>
-                        {f.nombre || f.Nombre}
-                      </option>
-                    ))}
-                  </select>
+                    {escuelasList
+                      .filter((esc) => {
+                        const q = escuelaSearch.trim().toLowerCase()
+                        if (!q) return true
+                        return `${esc.codigo} ${esc.nombre}`.toLowerCase().includes(q)
+                      })
+                      .map((esc) => {
+                        const checked = docenteFormData.codigos_escuelas.includes(esc.codigo)
+                        return (
+                          <label
+                            key={esc.codigo}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '0.5rem',
+                              fontSize: '0.82rem',
+                              color: checked ? '#93c5fd' : '#d1d5db',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) => {
+                                const next = e.target.checked
+                                  ? [...docenteFormData.codigos_escuelas, esc.codigo]
+                                  : docenteFormData.codigos_escuelas.filter((c) => c !== esc.codigo)
+                                setDocenteFormData({ ...docenteFormData, codigos_escuelas: next })
+                              }}
+                            />
+                            <span><strong>{esc.codigo}</strong> — {esc.nombre}</span>
+                          </label>
+                        )
+                      })}
+                    {escuelasList.length === 0 && (
+                      <span style={{ color: '#9ca3af', fontSize: '0.8rem' }}>No hay escuelas cargadas.</span>
+                    )}
+                  </div>
                 </div>
               </div>
 

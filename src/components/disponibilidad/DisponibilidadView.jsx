@@ -359,6 +359,16 @@ export default function DisponibilidadView({ docenteId = null, docenteNombre = n
     })
   }
 
+  const handleDeselectAll = () => {
+    if (!canEdit) return
+    dragMode.current = null
+    replaceSelection(new Set())
+    setNotice({
+      type: 'success',
+      text: 'Se deseleccionaron todos los horarios marcados.',
+    })
+  }
+
   // R1 (segunda ronda): agrega todas las horas habilitadas de un día sin tocar los demás.
   // El sábado queda de 7:00 a 19:00 porque de 19:00 a 21:00 está bloqueado.
   // Si todas las horas seleccionables del día ya están marcadas, el mismo botón las quita
@@ -718,6 +728,9 @@ export default function DisponibilidadView({ docenteId = null, docenteNombre = n
                   )}
                   <button type="button" className="availability-clear-button availability-select-all-button" onClick={handleSelectAll} disabled={saving}>
                     <CheckCheck size={17} /> Seleccionar todo
+                  </button>
+                  <button type="button" className="availability-clear-button" onClick={handleDeselectAll} disabled={!selectedSlots.size || saving}>
+                    <X size={17} /> Deseleccionar todo
                   </button>
                   <button type="button" className="availability-clear-button" onClick={clearSelection} disabled={(!selectedSlots.size && !hasSavedSchedule) || saving}>
                     <Eraser size={17} /> Limpiar selección

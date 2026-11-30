@@ -17,7 +17,7 @@ import {
   X,
 } from 'lucide-react'
 import { getAsignaturas, getDocentes, getPeriodos } from '../../services/academicService'
-import { importarEvaluacionesExcel } from '../../services/docenteService'
+import { importarEvaluacionesExcel, eliminarEvaluacionesPeriodo } from '../../services/docenteService'
 import {
   cambiarEstadoAsociacion,
   crearAsociacion,
@@ -54,6 +54,7 @@ export default function AsociacionesDocentesView({ onShowToast }) {
   const [filtroDocente, setFiltroDocente] = useState('')
   const [filtroAsignatura, setFiltroAsignatura] = useState('')
   const [filtroEscuela, setFiltroEscuela] = useState('')
+  const [filtroOrigen, setFiltroOrigen] = useState('')
   const [filtroEstado, setFiltroEstado] = useState('todos')
 
   const [isAsociarOpen, setIsAsociarOpen] = useState(false)
@@ -237,6 +238,15 @@ export default function AsociacionesDocentesView({ onShowToast }) {
     [escuelasConAsignaturas],
   )
 
+  const origenOptions = useMemo(
+    () => [
+      { value: '', label: 'Todos los orígenes' },
+      { value: 'PROGRAMACION', label: 'Programación' },
+      { value: 'MANUAL', label: 'Manual' },
+    ],
+    [],
+  )
+
   const estadoOptions = useMemo(
     () => [
       { value: 'todos', label: 'Todas' },
@@ -258,9 +268,12 @@ export default function AsociacionesDocentesView({ onShowToast }) {
 
   const filtradas = useMemo(() => {
     const texto = busqueda.trim().toLowerCase()
-    if (!texto) return asociaciones
-    return asociaciones.filter((asociacion) =>
-      [
+    return asociaciones.filter((asociacion) => {
+      if (filtroOrigen && String(asociacion.origen || '').toUpperCase() !== filtroOrigen) {
+        return false
+      }
+      if (!texto) return true
+      return [
         asociacion.docente_nombre,
         asociacion.docente_codigo,
         asociacion.correo_institucional,
@@ -272,23 +285,17 @@ export default function AsociacionesDocentesView({ onShowToast }) {
         escuelasPorCodigo.get(prefijoEscuela(asociacion.code_course)),
       ]
         .filter(Boolean)
-        .some((valor) => String(valor).toLowerCase().includes(texto)),
-    )
-  }, [asociaciones, busqueda, escuelasPorCodigo])
+        .some((valor) => String(valor).toLowerCase().includes(texto))
+    })
+  }, [asociaciones, busqueda, filtroOrigen, escuelasPorCodigo])
 
   const ordenadas = useMemo(() => {
     const copia = [...filtradas]
-    if (vista === 'asignatura') {
-      copia.sort((a, b) =>
-        `${a.code_course} ${a.docente_nombre}`.localeCompare(`${b.code_course} ${b.docente_nombre}`),
-      )
-    } else {
-      copia.sort((a, b) =>
-        `${a.docente_nombre} ${a.code_course}`.localeCompare(`${b.docente_nombre} ${b.code_course}`),
-      )
-    }
+    copia.sort((a, b) =>
+      `${a.docente_nombre} ${a.code_course}`.localeCompare(`${b.docente_nombre} ${b.code_course}`),
+    )
     return copia
-  }, [filtradas, vista])
+  }, [filtradas])
 
   const stats = useMemo(() => {
     const activas = asociaciones.filter((a) => a.activo).length
@@ -307,6 +314,7 @@ export default function AsociacionesDocentesView({ onShowToast }) {
     setFiltroDocente('')
     setFiltroAsignatura('')
     setFiltroEscuela('')
+    setFiltroOrigen('')
     setFiltroEstado('todos')
     setBusqueda('')
   }
@@ -394,12 +402,49 @@ export default function AsociacionesDocentesView({ onShowToast }) {
     setErrorExcel('')
   }
 
+  const abortExcelRef = useRef(null)
+  const [revirtiendoExcel, setRevirtiendoExcel] = useState(false)
+
+  const handleCancelarSubidaExcel = () => {
+    abortExcelRef.current?.abort()
+  }
+
+  const handleDeshacerImportacionExcel = async () => {
+    const periodoObjetivoId = resultadoExcel?.periodo_id || periodoActivo?.id
+    if (!periodoObjetivoId || revirtiendoExcel) return
+    const nombrePeriodo = resultadoExcel?.periodo_nombre || periodoActivo?.nombre || 'este período'
+    if (!window.confirm(`¿Deseas deshacer esta carga y eliminar las calificaciones registradas para "${nombrePeriodo}"?`)) {
+      return
+    }
+    setRevirtiendoExcel(true)
+    setErrorExcel('')
+    try {
+      const resp = await eliminarEvaluacionesPeriodo(periodoObjetivoId)
+      const eliminados = Number(resp?.eliminados ?? 0)
+      setResultadoExcel(null)
+      setArchivoExcel(null)
+      onShowToast?.(
+        `Carga revertida: se eliminaron ${eliminados} registro(s) de calificaciones de ${nombrePeriodo}.`,
+        'info'
+      )
+      await cargarAsociaciones()
+    } catch (err) {
+      const msg = err?.message || 'No se pudo deshacer la carga de calificaciones'
+      setErrorExcel(msg)
+      onShowToast?.(msg, 'error')
+    } finally {
+      setRevirtiendoExcel(false)
+    }
+  }
+
   const handleSubirExcel = async () => {
     if (!periodoActivo?.id || !archivoExcel || subiendoExcel) return
+    const controller = new AbortController()
+    abortExcelRef.current = controller
     setSubiendoExcel(true)
     setErrorExcel('')
     try {
-      const resp = await importarEvaluacionesExcel(periodoActivo.id, archivoExcel)
+      const resp = await importarEvaluacionesExcel(periodoActivo.id, archivoExcel, controller.signal)
       setResultadoExcel(resp)
       onShowToast?.(
         `Calificaciones cargadas: ${resp.total_registros_guardados} registros guardados (${resp.total_promediados} promediados, ${resp.total_no_evaluados} no evaluados).`,
@@ -407,10 +452,16 @@ export default function AsociacionesDocentesView({ onShowToast }) {
       )
       await cargarAsociaciones()
     } catch (err) {
+      if (err?.name === 'AbortError') {
+        setErrorExcel('Proceso cancelado por el usuario.')
+        onShowToast?.('Carga de calificaciones cancelada', 'info')
+        return
+      }
       const msg = err?.message || 'No se pudo procesar el archivo Excel de calificaciones'
       setErrorExcel(msg)
       onShowToast?.(msg, 'error')
     } finally {
+      abortExcelRef.current = null
       setSubiendoExcel(false)
     }
   }
@@ -437,10 +488,10 @@ export default function AsociacionesDocentesView({ onShowToast }) {
             className="btn-primary aso-btn-subir-excel"
             onClick={abrirModalImportarExcel}
             disabled={!periodoActivo}
-            title="Subir archivo Excel con las calificaciones docentes"
+            title="Subir archivo CSV con las calificaciones docentes"
           >
             <Upload size={16} />
-            Subir Calificaciones (Excel)
+            Subir Calificaciones (CSV)
           </button>
           <button type="button" className="btn-primary" onClick={abrirAsociar}>
             <Plus size={16} />
@@ -455,27 +506,6 @@ export default function AsociacionesDocentesView({ onShowToast }) {
         <span className="stats-pill">Inactivas: {stats.inactivas}</span>
         <span className="stats-pill">Docentes: {stats.docentesUnicos}</span>
         <span className="stats-pill">Asignaturas: {stats.asignaturasUnicas}</span>
-      </div>
-
-      <div className="aso-tabs" role="tablist" aria-label="Vista de asociaciones">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={vista === 'docente'}
-          className={`aso-tab ${vista === 'docente' ? 'active' : ''}`}
-          onClick={() => setVista('docente')}
-        >
-          <Users size={16} /> Por docente
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={vista === 'asignatura'}
-          className={`aso-tab ${vista === 'asignatura' ? 'active' : ''}`}
-          onClick={() => setVista('asignatura')}
-        >
-          <BookOpen size={16} /> Por asignatura
-        </button>
       </div>
 
       <div className="aso-control-bar">
@@ -515,6 +545,13 @@ export default function AsociacionesDocentesView({ onShowToast }) {
         />
         <Dropdown
           className="aso-filter-dropdown aso-filter-dropdown-sm"
+          value={filtroOrigen}
+          options={origenOptions}
+          onChange={setFiltroOrigen}
+          ariaLabel="Filtrar por origen"
+        />
+        <Dropdown
+          className="aso-filter-dropdown aso-filter-dropdown-sm"
           value={filtroEstado}
           options={estadoOptions}
           onChange={setFiltroEstado}
@@ -539,18 +576,10 @@ export default function AsociacionesDocentesView({ onShowToast }) {
         <table className="aso-table">
           <thead>
             <tr>
-              {vista === 'docente' ? (
-                <>
-                  <th>Docente</th>
-                  <th>Asignatura</th>
-                </>
-              ) : (
-                <>
-                  <th>Asignatura</th>
-                  <th>Docente</th>
-                </>
-              )}
+              <th>Docente</th>
+              <th>Asignatura</th>
               <th>Escuela</th>
+              <th>Calificación</th>
               <th>Origen</th>
               <th>Estado</th>
               <th className="aso-actions-col">Acciones</th>
@@ -559,13 +588,13 @@ export default function AsociacionesDocentesView({ onShowToast }) {
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={6} className="aso-empty">
+                <td colSpan={7} className="aso-empty">
                   <RefreshCw size={18} className="spin" /> Cargando asociaciones...
                 </td>
               </tr>
             ) : ordenadas.length === 0 ? (
               <tr>
-                <td colSpan={6} className="aso-empty">
+                <td colSpan={7} className="aso-empty">
                   <Link2 size={22} />
                   No hay asociaciones para los filtros seleccionados.
                 </td>
@@ -573,6 +602,8 @@ export default function AsociacionesDocentesView({ onShowToast }) {
             ) : (
               ordenadas.map((asociacion) => {
                 const asignatura = asignaturasPorCodigo.get(asociacion.code_course)
+                const tieneNota = asociacion.calificacion !== null && asociacion.calificacion !== undefined
+                const notaNum = tieneNota ? Number(asociacion.calificacion) : null
                 const celdaDocente = (
                   <div className="aso-person">
                     <strong>{asociacion.docente_nombre}</strong>
@@ -588,17 +619,8 @@ export default function AsociacionesDocentesView({ onShowToast }) {
                 )
                 return (
                   <tr key={asociacion.id}>
-                    {vista === 'docente' ? (
-                      <>
-                        <td data-label="Docente">{celdaDocente}</td>
-                        <td data-label="Asignatura">{celdaAsignatura}</td>
-                      </>
-                    ) : (
-                      <>
-                        <td data-label="Asignatura">{celdaAsignatura}</td>
-                        <td data-label="Docente">{celdaDocente}</td>
-                      </>
-                    )}
+                    <td data-label="Docente">{celdaDocente}</td>
+                    <td data-label="Asignatura">{celdaAsignatura}</td>
                     <td data-label="Escuela">
                       <div className="aso-person">
                         <strong>
@@ -612,6 +634,22 @@ export default function AsociacionesDocentesView({ onShowToast }) {
                           </span>
                         )}
                       </div>
+                    </td>
+                    <td data-label="Calificación">
+                      {tieneNota && notaNum > 0 ? (
+                        <div className="aso-person">
+                          <span className="aso-excel-grade-pill evaluado" style={{ width: 'fit-content' }}>
+                            ★ {notaNum.toFixed(2)} / 5.00
+                          </span>
+                          {asociacion.periodo_calificacion && (
+                            <span className="aso-periodo">{asociacion.periodo_calificacion}</span>
+                          )}
+                        </div>
+                      ) : tieneNota && notaNum === 0 ? (
+                        <span className="aso-excel-grade-pill no-evaluado">No evaluado</span>
+                      ) : (
+                        <span style={{ color: '#94a3b8', fontSize: '0.82rem' }}>Sin calificación</span>
+                      )}
                     </td>
                     <td data-label="Origen">
                       <span className={`aso-badge origen-${String(asociacion.origen || '').toLowerCase()}`}>
@@ -796,12 +834,17 @@ export default function AsociacionesDocentesView({ onShowToast }) {
             if (e.target === e.currentTarget) cerrarModalImportarExcel()
           }}
         >
-          <div className="modal-card aso-excel-modal" role="dialog" aria-modal="true" onMouseDown={(e) => e.stopPropagation()}>
+          <div
+            className={`modal-card aso-excel-modal${resultadoExcel?.errores?.length > 0 ? ' aso-excel-modal-wide' : ''}`}
+            role="dialog"
+            aria-modal="true"
+            onMouseDown={(e) => e.stopPropagation()}
+          >
             <div className="modal-header">
               <div className="modal-title-with-icon">
                 <FileSpreadsheet size={22} style={{ color: '#16a34a' }} />
                 <div>
-                  <h2 style={{ margin: 0, fontSize: '1.05rem' }}>Subir Calificaciones Docentes (Excel)</h2>
+                  <h2 style={{ margin: 0, fontSize: '1.05rem' }}>Subir Calificaciones Docentes (CSV)</h2>
                   <p style={{ margin: '0.15rem 0 0', fontSize: '0.8rem', color: '#64748b', fontWeight: 400 }}>
                     Carga masiva de evaluaciones docentes {periodoActivo?.nombre ? `· Período activo: ${periodoActivo.nombre}` : ''}
                   </p>
@@ -819,61 +862,65 @@ export default function AsociacionesDocentesView({ onShowToast }) {
             </div>
 
             <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-              <div className="aso-excel-info-box">
-                <div style={{ fontWeight: 600, marginBottom: '0.35rem', color: '#1e3a8a', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                  <Info size={15} />
-                  <span>Orden requerido de columnas en el archivo Excel (.xlsx / .xls):</span>
-                </div>
-                <div className="aso-excel-columns-pill-list">
-                  <span>1. Número de identificación</span>
-                  <span>2. Nombre</span>
-                  <span>3. Código</span>
-                  <span>4. Grupo</span>
-                  <span>5. Nombre de asignatura</span>
-                  <span>6. Calificación</span>
-                </div>
-                <ul className="aso-excel-rules-list">
-                  <li>Si el docente dictó la misma asignatura en varios grupos, se calcula automáticamente el <strong>promedio</strong> de sus calificaciones.</li>
-                  <li>Si la calificación está vacía o es <strong>0</strong>, el docente quedará registrado como <strong>«No evaluado»</strong>.</li>
-                </ul>
-              </div>
-
-              <div className="aso-excel-dropzone">
-                <input
-                  ref={inputExcelRef}
-                  type="file"
-                  accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
-                  style={{ display: 'none' }}
-                  onChange={(e) => {
-                    const f = e.target.files?.[0] || null
-                    setArchivoExcel(f)
-                    setErrorExcel('')
-                    setResultadoExcel(null)
-                  }}
-                />
-                <FileSpreadsheet size={28} style={{ color: archivoExcel ? '#16a34a' : '#64748b' }} />
-                {archivoExcel ? (
-                  <div style={{ textAlign: 'center' }}>
-                    <div style={{ fontWeight: 600, color: '#0f172a', fontSize: '0.9rem' }}>{archivoExcel.name}</div>
-                    <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: '0.15rem' }}>
-                      {(archivoExcel.size / 1024).toFixed(1)} KB
+              {!resultadoExcel && (
+                <>
+                  <div className="aso-excel-info-box">
+                    <div style={{ fontWeight: 600, marginBottom: '0.35rem', color: '#1e3a8a', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                      <Info size={15} />
+                      <span>Orden requerido de columnas en el archivo CSV (.csv):</span>
                     </div>
+                    <div className="aso-excel-columns-pill-list">
+                      <span>1. Número de identificación</span>
+                      <span>2. Nombre</span>
+                      <span>3. Código</span>
+                      <span>4. Grupo</span>
+                      <span>5. Nombre de asignatura</span>
+                      <span>6. Calificación</span>
+                    </div>
+                    <ul className="aso-excel-rules-list">
+                      <li>Si el docente dictó la misma asignatura en varios grupos, se calcula automáticamente el <strong>promedio</strong> de sus calificaciones.</li>
+                      <li>Si la calificación está vacía o es <strong>0</strong>, el docente quedará registrado como <strong>«No evaluado»</strong>.</li>
+                    </ul>
                   </div>
-                ) : (
-                  <div style={{ textAlign: 'center', color: '#475569', fontSize: '0.88rem' }}>
-                    Seleccione el archivo Excel con las calificaciones docentes
+
+                  <div className="aso-excel-dropzone">
+                    <input
+                      ref={inputExcelRef}
+                      type="file"
+                      accept=".csv,text/csv"
+                      style={{ display: 'none' }}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0] || null
+                        setArchivoExcel(f)
+                        setErrorExcel('')
+                        setResultadoExcel(null)
+                      }}
+                    />
+                    <FileSpreadsheet size={28} style={{ color: archivoExcel ? '#16a34a' : '#64748b' }} />
+                    {archivoExcel ? (
+                      <div style={{ textAlign: 'center' }}>
+                        <div style={{ fontWeight: 600, color: '#0f172a', fontSize: '0.9rem' }}>{archivoExcel.name}</div>
+                        <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: '0.15rem' }}>
+                          {(archivoExcel.size / 1024).toFixed(1)} KB
+                        </div>
+                      </div>
+                    ) : (
+                      <div style={{ textAlign: 'center', color: '#475569', fontSize: '0.88rem' }}>
+                        Seleccione el archivo CSV con las calificaciones docentes
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => inputExcelRef.current?.click()}
+                      disabled={subiendoExcel}
+                    >
+                      <Upload size={14} />
+                      <span>{archivoExcel ? 'Cambiar archivo' : 'Seleccionar archivo CSV'}</span>
+                    </button>
                   </div>
-                )}
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={() => inputExcelRef.current?.click()}
-                  disabled={subiendoExcel}
-                >
-                  <Upload size={14} />
-                  <span>{archivoExcel ? 'Cambiar archivo' : 'Seleccionar archivo Excel'}</span>
-                </button>
-              </div>
+                </>
+              )}
 
               {errorExcel && (
                 <div className="aso-excel-error">
@@ -909,78 +956,121 @@ export default function AsociacionesDocentesView({ onShowToast }) {
                     </div>
                   </div>
 
-                  {resultadoExcel.detalles?.length > 0 && (
-                    <div className="aso-excel-table-wrap">
-                      <table className="aso-excel-table">
-                        <thead>
-                          <tr>
-                            <th>Identificación</th>
-                            <th>Docente</th>
-                            <th>Asignatura</th>
-                            <th>Grupos</th>
-                            <th>Calificación</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {resultadoExcel.detalles.map((d, idx) => (
-                            <tr key={`${d.numero_documento}-${d.code_course}-${idx}`}>
-                              <td>{d.numero_documento}</td>
-                              <td>{d.nombre_docente}</td>
-                              <td>{d.code_course} - {d.nombre_asignatura}</td>
-                              <td style={{ textAlign: 'center' }}>{d.cantidad_grupos}</td>
-                              <td style={{ textAlign: 'center' }}>
-                                <span className={`aso-excel-grade-pill ${d.etiqueta === 'No evaluado' ? 'no-evaluado' : 'evaluado'}`}>
-                                  {d.etiqueta === 'No evaluado' ? 'No evaluado' : `${Number(d.calificacion).toFixed(2)} / 5.00`}
-                                </span>
-                              </td>
-                            </tr>
+                  <div className={resultadoExcel.errores?.length > 0 ? 'aso-excel-result-split' : undefined}>
+                    {resultadoExcel.errores?.length > 0 && (
+                      <div className="aso-excel-warnings">
+                        <strong>Observaciones ({resultadoExcel.errores.length}):</strong>
+                        <ul>
+                          {resultadoExcel.errores.map((errMsg, idx) => (
+                            <li key={idx}>{errMsg}</li>
                           ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
+                        </ul>
+                      </div>
+                    )}
 
-                  {resultadoExcel.errores?.length > 0 && (
-                    <div className="aso-excel-warnings">
-                      <strong>Observaciones ({resultadoExcel.errores.length}):</strong>
-                      <ul>
-                        {resultadoExcel.errores.map((errMsg, idx) => (
-                          <li key={idx}>{errMsg}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
+                    {resultadoExcel.detalles?.length > 0 && (
+                      <div className="aso-excel-table-wrap">
+                        <table className="aso-excel-table">
+                          <thead>
+                            <tr>
+                              <th>Identificación</th>
+                              <th>Docente</th>
+                              <th>Asignatura</th>
+                              <th>Grupos</th>
+                              <th>Calificación</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {resultadoExcel.detalles.map((d, idx) => (
+                              <tr key={`${d.numero_documento}-${d.code_course}-${idx}`}>
+                                <td>{d.numero_documento}</td>
+                                <td>{d.nombre_docente}</td>
+                                <td>{d.code_course} - {d.nombre_asignatura}</td>
+                                <td style={{ textAlign: 'center' }}>{d.cantidad_grupos}</td>
+                                <td style={{ textAlign: 'center' }}>
+                                  <span className={`aso-excel-grade-pill ${d.etiqueta === 'No evaluado' ? 'no-evaluado' : 'evaluado'}`}>
+                                    {d.etiqueta === 'No evaluado' ? 'No evaluado' : `${Number(d.calificacion).toFixed(2)} / 5.00`}
+                                  </span>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
             </div>
 
             <div className="modal-footer">
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={cerrarModalImportarExcel}
-                disabled={subiendoExcel}
-              >
-                {resultadoExcel ? 'Cerrar' : 'Cancelar'}
-              </button>
-              <button
-                type="button"
-                className="btn-primary aso-btn-subir-excel"
-                onClick={handleSubirExcel}
-                disabled={!archivoExcel || subiendoExcel}
-              >
-                {subiendoExcel ? (
-                  <>
-                    <RefreshCw size={14} className="spin" />
-                    <span>Procesando Excel...</span>
-                  </>
-                ) : (
-                  <>
-                    <Upload size={14} />
-                    <span>Cargar Calificaciones</span>
-                  </>
-                )}
-              </button>
+              {subiendoExcel ? (
+                <button
+                  type="button"
+                  className="btn-danger"
+                  onClick={handleCancelarSubidaExcel}
+                >
+                  <X size={14} />
+                  <span>Cancelar proceso</span>
+                </button>
+              ) : resultadoExcel ? (
+                <>
+                  <button
+                    type="button"
+                    className="btn-danger"
+                    onClick={handleDeshacerImportacionExcel}
+                    disabled={revirtiendoExcel}
+                  >
+                    {revirtiendoExcel ? (
+                      <>
+                        <RefreshCw size={14} className="spin" />
+                        <span>Revirtiendo...</span>
+                      </>
+                    ) : (
+                      <>
+                        <RotateCcw size={14} />
+                        <span>Deshacer carga</span>
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={cerrarModalImportarExcel}
+                    disabled={revirtiendoExcel}
+                  >
+                    Cerrar
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={cerrarModalImportarExcel}
+                >
+                  Cancelar
+                </button>
+              )}
+              {!resultadoExcel && (
+                <button
+                  type="button"
+                  className="btn-primary aso-btn-subir-excel"
+                  onClick={handleSubirExcel}
+                  disabled={!archivoExcel || subiendoExcel}
+                >
+                  {subiendoExcel ? (
+                    <>
+                      <RefreshCw size={14} className="spin" />
+                      <span>Procesando CSV...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Upload size={14} />
+                      <span>Cargar Calificaciones</span>
+                    </>
+                  )}
+                </button>
+              )}
             </div>
           </div>
         </div>
