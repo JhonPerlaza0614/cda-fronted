@@ -233,19 +233,7 @@ export default function Navbar({ activeTab, setActiveTab, isConnected, user, onL
                 <span>Inicio</span>
               </button>
 
-              {isAdmin && (
-                <button
-                  type="button"
-                  className={`nav-tab-btn ${activeTab === 'periodos' ? 'active' : ''}`}
-                  onClick={() => navigateTo('periodos')}
-                  title="Períodos Académicos"
-                >
-                  <CalendarDays size={17} />
-                  <span>Períodos</span>
-                </button>
-              )}
-
-              {canSeeProgramas && (
+              {canSeeProgramasTop && (
                 <button
                   type="button"
                   className={`nav-tab-btn ${activeTab === 'programas' ? 'active' : ''}`}
