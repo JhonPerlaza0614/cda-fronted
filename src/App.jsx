@@ -396,6 +396,22 @@ export default function App({ user, onLogout }) {
         )}
       </main>
 
+      <footer className="app-footer">
+        <div className="app-footer-inner">
+          <div className="app-footer-brand">
+            <img
+              src="/univalle-logo.svg"
+              alt="Universidad del Valle"
+              className="app-footer-logo"
+            />
+            <span>Universidad del Valle · Sede Palmira — Coordinación y Disponibilidad Académica (CDA)</span>
+          </div>
+          <div className="app-footer-credits">
+            Desarrollado por <strong>Roses Corp.</strong> · &copy; {new Date().getFullYear()}
+          </div>
+        </div>
+      </footer>
+
       {/* Modal de Configuración SQL */}
       {isSqlModalOpen && (
         <Suspense fallback={null}>

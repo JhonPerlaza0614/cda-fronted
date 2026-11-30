@@ -105,13 +105,14 @@ export default function LoginView({ onContinue, loading = false, error = null })
     <main className="login-page">
       <section className="login-card" aria-labelledby="login-title">
         <div className="login-heading">
-          <div className="login-symbol" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none">
-              <path d="M12 3.5v17M3.5 12h17" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-              <circle cx="12" cy="12" r="8.5" stroke="currentColor" strokeWidth="1.7" />
-            </svg>
+          <div className="login-logo-wrap">
+            <img
+              src="/univalle-palmira.svg"
+              alt="Universidad del Valle — Sede Palmira"
+              className="login-univalle-logo"
+            />
           </div>
-          <p className="login-eyebrow">PORTAL DE ACCESO</p>
+          <p className="login-eyebrow">UNIVERSIDAD DEL VALLE · CDA</p>
           <h1 id="login-title">Bienvenido</h1>
           <p className="login-subtitle">
             Inicia sesión con tu cuenta institucional de Google para continuar.
@@ -144,8 +145,13 @@ export default function LoginView({ onContinue, loading = false, error = null })
       </section>
 
       <footer className="login-footer">
-        <span>¿Tienes problemas para ingresar?</span>
-        <span>Contacta al administrador del sistema.</span>
+        <div className="login-footer-help">
+          <span>¿Tienes problemas para ingresar?</span>
+          <span>Contacta al administrador del sistema.</span>
+        </div>
+        <div className="login-footer-credits">
+          Desarrollado por <strong>Roses Corp.</strong> · &copy; {new Date().getFullYear()}
+        </div>
       </footer>
     </main>
   )
