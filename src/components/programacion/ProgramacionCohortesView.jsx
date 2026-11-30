@@ -40,7 +40,6 @@ export default function ProgramacionCohortesView({ onShowToast, user, coordinado
   const [selectedAdmissionCodes, setSelectedAdmissionCodes] = useState([])
   const [admisionesOpen, setAdmisionesOpen] = useState(false)
   const [cohortesConfigOpen, setCohortesConfigOpen] = useState(false)
-  const [admisionesOpen, setAdmisionesOpen] = useState(false)
   const [cohortesLoadError, setCohortesLoadError] = useState('')
   const [advertenciaGeneracion, setAdvertenciaGeneracion] = useState('')
   const [confirmarAvanceForzado, setConfirmarAvanceForzado] = useState(false)
