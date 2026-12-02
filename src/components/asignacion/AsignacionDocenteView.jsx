@@ -1585,8 +1585,8 @@ export default function AsignacionDocenteView({
                   type="button"
                   className="btn-primary btn-sm"
                   onClick={abrirProponerComp}
-                  disabled={!comp.banco.some(b => !b.programadaPor)}
-                  title={!comp.banco.some(b => !b.programadaPor) ? 'No hay electivas complementarias disponibles para proponer' : undefined}
+                  disabled={comp.banco.length === 0}
+                  title={comp.banco.length === 0 ? 'No hay electivas complementarias disponibles para proponer' : undefined}
                 >
                   <Plus size={14} />
                   <span>Proponer complementaria</span>
@@ -1595,8 +1595,9 @@ export default function AsignacionDocenteView({
             </div>
             <p className="asig-doc-comp-ayuda">
               Aquí se proponen las electivas complementarias generales del período: no pertenecen a la malla de ningún
-              programa ni ocupan un espacio de ella. Se programan una sola vez en el período y salen en la programación
-              académica al final del consolidado. El coordinador que la propone asigna su docente.
+              programa ni ocupan un espacio de ella. Si se propone una complementaria que ya fue propuesta en el período,
+              se creará un nuevo grupo consecutivo (50, 51, …) y saldrá al final del consolidado. El coordinador que la
+              propone asigna su docente.
             </p>
 
             {!comp.puedeEditar && !comp.cargando && !comp.error && (
@@ -1851,13 +1852,12 @@ export default function AsignacionDocenteView({
                       return (
                         <>
                           {visibles.map(a => {
-                            const ocupada = Boolean(a.programadaPor) && a.codeCourse !== modalComp.codeCourse
+                            const yaPropuesta = Boolean(a.programadaPor)
                             const elegida = a.codeCourse === modalComp.codeCourse
                             return (
                               <button
                                 key={a.codeCourse}
                                 type="button"
-                                disabled={ocupada}
                                 onClick={() => setModalComp({ ...modalComp, codeCourse: a.codeCourse })}
                                 style={{
                                   width: '100%',
@@ -1869,14 +1869,18 @@ export default function AsignacionDocenteView({
                                   border: 'none',
                                   borderBottom: '1px solid #f1f5f9',
                                   background: elegida ? '#dbeafe' : 'transparent',
-                                  color: ocupada ? '#94a3b8' : '#0f172a',
+                                  color: '#0f172a',
                                   fontSize: '0.82rem',
                                   textAlign: 'left',
-                                  cursor: ocupada ? 'not-allowed' : 'pointer',
+                                  cursor: 'pointer',
                                 }}
                               >
                                 <span><strong>{a.codeCourse}</strong> — {a.nombre}</span>
-                                {ocupada && <span style={{ fontSize: '0.72rem', color: '#b45309' }}>Propuesta por {a.programadaPor}</span>}
+                                {yaPropuesta && (
+                                  <span style={{ fontSize: '0.72rem', color: '#b45309', flexShrink: 0 }}>
+                                    Propuesta por {a.programadaPor} · creará nuevo grupo
+                                  </span>
+                                )}
                               </button>
                             )
                           })}

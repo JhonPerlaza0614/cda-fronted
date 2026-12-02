@@ -206,14 +206,14 @@ export default function AsignaturasView({
     const creditsParsed = parseInt(formData.credits, 10)
     const creditsNum = isNaN(creditsParsed) || creditsParsed < 0 ? 0 : creditsParsed
 
-    const horasTxt = String(formData.horas_semanales ?? '').trim()
+    const horasTxt = String(formData.horas_semanales ?? '').trim().replace(',', '.')
     if (!horasTxt) {
-      onShowToast('Las horas semanales son obligatorias (número entero entre 1 y 20)', 'error')
+      onShowToast('Las horas semanales son obligatorias (número entre 0 y 20, ej. 3 o 5.5)', 'error')
       return
     }
     const horasNum = Number(horasTxt)
-    if (!Number.isInteger(horasNum) || horasNum < 1 || horasNum > 20) {
-      onShowToast('Las horas semanales deben ser un número entero entre 1 y 20', 'error')
+    if (!Number.isFinite(horasNum) || horasNum < 0 || horasNum > 20 || Math.round(horasNum * 10) !== horasNum * 10) {
+      onShowToast('Las horas semanales deben estar entre 0 y 20 (máximo 1 decimal, ej. 4.5 o 5.5)', 'error')
       return
     }
 
@@ -704,15 +704,16 @@ export default function AsignaturasView({
                   <input
                     id="horas_semanales"
                     type="number"
-                    min="1"
+                    min="0"
                     max="20"
+                    step="0.1"
                     required
-                    placeholder="Ej. 4"
+                    placeholder="Ej. 4 o 5.5"
                     value={formData.horas_semanales}
                     onChange={(e) => setFormData({ ...formData, horas_semanales: e.target.value })}
                   />
                   <small className="form-hint">
-                    Obligatorio. Se usa para la carga académica del docente (entre 1 y 20 h semanales).
+                    Obligatorio. Se usa para la carga académica del docente (entre 0 y 20 h semanales, acepta 1 decimal).
                   </small>
                 </div>
               </div>

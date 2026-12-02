@@ -284,7 +284,9 @@ export async function createAsignatura(asignatura) {
     es_basica: Boolean(asignatura.es_basica),
     facultad: asignatura.facultad ? asignatura.facultad.trim() : null,
     id_facultad: asignatura.id_facultad ? parseInt(asignatura.id_facultad, 10) : null,
-    horas_semanales: Number.isInteger(asignatura.horas_semanales) ? asignatura.horas_semanales : null
+    horas_semanales: asignatura.horas_semanales !== null && asignatura.horas_semanales !== undefined && asignatura.horas_semanales !== '' && Number.isFinite(Number(asignatura.horas_semanales))
+      ? Number(asignatura.horas_semanales)
+      : null
   }
 
   // Las escrituras deben pasar siempre por el backend para que se apliquen

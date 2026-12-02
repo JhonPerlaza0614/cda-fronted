@@ -8,18 +8,22 @@ import {
   FileSpreadsheet,
   Filter,
   Pencil,
+  Plus,
   RefreshCw,
   RotateCcw,
   Search,
-  UserX
+  UserX,
+  X
 } from 'lucide-react'
 import {
   actualizarCupos,
+  crearCursoManual,
   descargarProgramacionExcel,
   excluirCurso,
   getVistaPreviaExclusion,
   reactivarCurso
 } from '../../services/programacionService'
+import { getAsignaturas } from '../../services/academicService'
 import { formatearFechaHora } from '../../utils/formatoFechas'
 
 const MAX_JUSTIFICACION = 500
@@ -78,6 +82,83 @@ export default function CursosProgramadosPanel({
   const [guardandoCupos, setGuardandoCupos] = useState(false)
   const [pageSize, setPageSize] = useState(10)
   const [paginaActual, setPaginaActual] = useState(1)
+
+  // Modal de curso manual (agrega materia extra o grupo consecutivo sin alterar la malla)
+  const [modalManual, setModalManual] = useState(null)
+  const [catalogoAsig, setCatalogoAsig] = useState([])
+  const [cargandoCatalogo, setCargandoCatalogo] = useState(false)
+  const [busquedaAsigManual, setBusquedaAsigManual] = useState('')
+  const [guardandoManual, setGuardandoManual] = useState(false)
+  const [errorManual, setErrorManual] = useState(null)
+
+  const abrirModalManual = async () => {
+    const progInicial = filtroPrograma || (programas[0]?.code_program ?? '')
+    const infoProg = programas.find((p) => p.code_program === progInicial)
+    const jornadaInicial = infoProg?.jornada === 'NOCTURNA' || progInicial.endsWith('-NOC') ? 'NOCTURNA' : 'DIURNA'
+    setModalManual({
+      codeProgram: progInicial,
+      semestre: 1,
+      jornada: jornadaInicial,
+      codeCourse: '',
+      cupos: '',
+      justificacion: ''
+    })
+    setBusquedaAsigManual('')
+    setErrorManual(null)
+    if (catalogoAsig.length === 0) {
+      setCargandoCatalogo(true)
+      try {
+        const lista = await getAsignaturas()
+        const activas = (Array.isArray(lista) ? lista : []).filter((a) => a.activo !== false)
+        setCatalogoAsig(activas)
+      } catch (err) {
+        setErrorManual(err.message || 'No se pudo cargar el catálogo de asignaturas')
+      } finally {
+        setCargandoCatalogo(false)
+      }
+    }
+  }
+
+  const handleGuardarCursoManual = async (e) => {
+    e.preventDefault()
+    if (!modalManual || !periodoId) return
+    if (!modalManual.codeProgram) {
+      setErrorManual('Seleccione un programa académico')
+      return
+    }
+    if (!modalManual.codeCourse) {
+      setErrorManual('Seleccione una asignatura del catálogo')
+      return
+    }
+    if (modalManual.cupos !== '') {
+      const c = Number(modalManual.cupos)
+      if (!Number.isInteger(c) || c < 1 || c > maxCupos) {
+        setErrorManual(`Los cupos deben ser un número entero entre 1 y ${maxCupos}`)
+        return
+      }
+    }
+    setGuardandoManual(true)
+    setErrorManual(null)
+    try {
+      const creado = await crearCursoManual({
+        periodoId,
+        codeProgram: modalManual.codeProgram,
+        codeCourse: modalManual.codeCourse,
+        semestre: modalManual.semestre,
+        jornada: modalManual.jornada,
+        cupos: modalManual.cupos,
+        justificacion: modalManual.justificacion
+      })
+      const codigoGrupo = creado?.codigoCurso || `${modalManual.codeCourse}-${creado?.grupo ?? 50}`
+      onShowToast?.(`Curso ${codigoGrupo} agregado a la programación`, 'success')
+      setModalManual(null)
+      await onCambio?.()
+    } catch (err) {
+      setErrorManual(err.message || 'No se pudo agregar el curso manual')
+    } finally {
+      setGuardandoManual(false)
+    }
+  }
 
   // Exportación a Excel
   const [mostrarModalExportar, setMostrarModalExportar] = useState(false)
@@ -377,6 +458,18 @@ export default function CursosProgramadosPanel({
               className="pc-input"
             />
           </div>
+
+          {puedeAjustarProgramacion && periodoId && (
+            <button
+              type="button"
+              className="pc-btn pc-btn-primary"
+              onClick={abrirModalManual}
+              title="Agregar un curso puntual o abrir un nuevo grupo consecutivo sin modificar la malla"
+            >
+              <Plus size={16} />
+              <span>Agregar curso manual</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -1020,6 +1113,277 @@ export default function CursosProgramadosPanel({
           </div>
         </div>
       )}
+
+      {/* Modal: agregar curso manual o grupo adicional sin modificar la malla */}
+      {modalManual && (() => {
+        const progSel = programas.find((p) => p.code_program === modalManual.codeProgram)
+        const maxSem = Number(progSel?.numero_semestre) || 10
+        const q = busquedaAsigManual.trim().toLowerCase()
+        const filtradasAsig = q
+          ? catalogoAsig.filter((a) => `${a.code_course} ${a.name_course}`.toLowerCase().includes(q))
+          : catalogoAsig
+        const visiblesAsig = filtradasAsig.slice(0, 50)
+        const asigSel = catalogoAsig.find((a) => a.code_course === modalManual.codeCourse)
+
+        return (
+          <div
+            className="pc-modal-overlay"
+            onClick={() => !guardandoManual && setModalManual(null)}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="pc-modal-manual-titulo"
+          >
+            <div
+              className="pc-modal"
+              style={{ maxWidth: '580px', maxHeight: '90dvh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <form onSubmit={handleGuardarCursoManual} style={{ display: 'flex', flexDirection: 'column', minHeight: 0, flex: 1 }}>
+                <div className="pc-modal-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div>
+                    <h3 id="pc-modal-manual-titulo" style={{ margin: 0 }}>Agregar curso manual a la programación</h3>
+                    <p style={{ margin: '0.25rem 0 0', fontSize: '0.82rem', color: '#64748b' }}>
+                      Crea un curso puntual o un grupo adicional consecutivo (50, 51, …) sin modificar la malla curricular.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="pc-btn pc-btn-secondary"
+                    style={{ padding: '0.35rem', minWidth: 'auto' }}
+                    onClick={() => setModalManual(null)}
+                    disabled={guardandoManual}
+                    aria-label="Cerrar"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+
+                <div className="pc-modal-body" style={{ overflowY: 'auto', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+                  {errorManual && (
+                    <div className="pc-alert pc-alert-warning" role="alert" style={{ margin: 0 }}>
+                      <AlertTriangle size={16} />
+                      <span>{errorManual}</span>
+                    </div>
+                  )}
+
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, marginBottom: '0.3rem' }}>
+                      Programa académico *
+                    </label>
+                    <select
+                      className="pc-select"
+                      style={{ width: '100%' }}
+                      value={modalManual.codeProgram}
+                      onChange={(e) => {
+                        const cod = e.target.value
+                        const info = programas.find((p) => p.code_program === cod)
+                        const jor = info?.jornada === 'NOCTURNA' || cod.endsWith('-NOC') ? 'NOCTURNA' : 'DIURNA'
+                        const nuevoMax = Number(info?.numero_semestre) || 10
+                        setModalManual((prev) => ({
+                          ...prev,
+                          codeProgram: cod,
+                          jornada: jor,
+                          semestre: Math.min(prev.semestre, nuevoMax)
+                        }))
+                      }}
+                      required
+                    >
+                      <option value="">Seleccione un programa...</option>
+                      {programas.map((p) => (
+                        <option key={p.code_program} value={p.code_program}>
+                          {p.code_program} — {p.name_program}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.65rem' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, marginBottom: '0.3rem' }}>
+                        Semestre *
+                      </label>
+                      <select
+                        className="pc-select"
+                        style={{ width: '100%' }}
+                        value={modalManual.semestre}
+                        onChange={(e) => setModalManual({ ...modalManual, semestre: Number(e.target.value) })}
+                        required
+                      >
+                        {Array.from({ length: maxSem }, (_, idx) => idx + 1).map((s) => (
+                          <option key={s} value={s}>Semestre {s}</option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, marginBottom: '0.3rem' }}>
+                        Jornada *
+                      </label>
+                      <select
+                        className="pc-select"
+                        style={{ width: '100%' }}
+                        value={modalManual.jornada}
+                        onChange={(e) => setModalManual({ ...modalManual, jornada: e.target.value })}
+                        required
+                      >
+                        <option value="DIURNA">Diurna</option>
+                        <option value="NOCTURNA">Nocturna</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, marginBottom: '0.3rem' }}>
+                        Cupos (opcional)
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={maxCupos}
+                        className="pc-input"
+                        style={{ width: '100%' }}
+                        placeholder={`1 - ${maxCupos}`}
+                        value={modalManual.cupos}
+                        onChange={(e) => setModalManual({ ...modalManual, cupos: e.target.value })}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, marginBottom: '0.3rem' }}>
+                      Asignatura del catálogo *
+                    </label>
+                    <input
+                      type="text"
+                      className="pc-input"
+                      style={{ width: '100%', marginBottom: '0.4rem' }}
+                      placeholder="Buscar por código o nombre (ej. 402222M, Costos II, 801014M)..."
+                      value={busquedaAsigManual}
+                      onChange={(e) => setBusquedaAsigManual(e.target.value)}
+                    />
+                    {asigSel && (
+                      <div style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '0.5rem',
+                        padding: '0.45rem 0.65rem',
+                        background: '#eff6ff',
+                        border: '1px solid #93c5fd',
+                        borderRadius: '8px',
+                        fontSize: '0.82rem',
+                        color: '#1e3a8a',
+                        marginBottom: '0.4rem'
+                      }}>
+                        <span>
+                          <strong>Seleccionada:</strong> {asigSel.code_course} — {asigSel.name_course}
+                          {asigSel.horas_semanales != null ? ` (${asigSel.horas_semanales} h/sem)` : ''}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setModalManual({ ...modalManual, codeCourse: '' })}
+                          style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#1e3a8a', padding: '0 0.2rem' }}
+                          title="Quitar selección"
+                        >
+                          <X size={14} />
+                        </button>
+                      </div>
+                    )}
+                    <div style={{
+                      maxHeight: '170px',
+                      overflowY: 'auto',
+                      border: '1px solid #cbd5e1',
+                      borderRadius: '8px',
+                      background: '#ffffff'
+                    }}>
+                      {cargandoCatalogo ? (
+                        <div style={{ padding: '0.75rem', fontSize: '0.82rem', color: '#64748b', textAlign: 'center' }}>
+                          Cargando catálogo de asignaturas...
+                        </div>
+                      ) : visiblesAsig.length === 0 ? (
+                        <div style={{ padding: '0.75rem', fontSize: '0.82rem', color: '#64748b', textAlign: 'center' }}>
+                          No se encontraron asignaturas para "{busquedaAsigManual}".
+                        </div>
+                      ) : (
+                        <>
+                          {visiblesAsig.map((a) => {
+                            const elegida = a.code_course === modalManual.codeCourse
+                            return (
+                              <button
+                                key={a.code_course}
+                                type="button"
+                                onClick={() => setModalManual({ ...modalManual, codeCourse: a.code_course })}
+                                style={{
+                                  width: '100%',
+                                  display: 'flex',
+                                  justifyContent: 'space-between',
+                                  alignItems: 'center',
+                                  gap: '0.5rem',
+                                  padding: '0.48rem 0.7rem',
+                                  border: 'none',
+                                  borderBottom: '1px solid #f1f5f9',
+                                  background: elegida ? '#dbeafe' : 'transparent',
+                                  color: '#0f172a',
+                                  fontSize: '0.81rem',
+                                  textAlign: 'left',
+                                  cursor: 'pointer'
+                                }}
+                              >
+                                <span><strong>{a.code_course}</strong> — {a.name_course}</span>
+                                <span style={{ fontSize: '0.73rem', color: '#64748b', flexShrink: 0 }}>
+                                  {a.horas_semanales != null ? `${a.horas_semanales}h` : 'Sin h'} · {a.credits ?? 0} cr
+                                </span>
+                              </button>
+                            )
+                          })}
+                          {filtradasAsig.length > 50 && (
+                            <div style={{ padding: '0.4rem 0.7rem', fontSize: '0.74rem', color: '#64748b', background: '#f8fafc' }}>
+                              Mostrando 50 de {filtradasAsig.length}. Escribe más letras del código o nombre para filtrar.
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, marginBottom: '0.3rem' }}>
+                      Observación / motivo (opcional, se registra en bitácora)
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={MAX_JUSTIFICACION}
+                      className="pc-input"
+                      style={{ width: '100%' }}
+                      placeholder="Ej. Grupo adicional de práctica o sustitución puntual en el período..."
+                      value={modalManual.justificacion}
+                      onChange={(e) => setModalManual({ ...modalManual, justificacion: e.target.value })}
+                    />
+                  </div>
+                </div>
+
+                <div className="pc-modal-footer">
+                  <button
+                    type="button"
+                    className="pc-btn pc-btn-secondary"
+                    onClick={() => setModalManual(null)}
+                    disabled={guardandoManual}
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    className="pc-btn pc-btn-primary"
+                    disabled={guardandoManual || !modalManual.codeProgram || !modalManual.codeCourse}
+                  >
+                    {guardandoManual ? <RefreshCw size={15} className="pc-spin" /> : <Plus size={15} />}
+                    <span>{guardandoManual ? 'Agregando...' : 'Agregar a programación'}</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )
+      })()}
 
     </div>
   )

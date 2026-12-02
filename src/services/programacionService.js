@@ -212,3 +212,27 @@ export async function modificarElectiva(cursoId, { codeCourse, cupos }) {
 export async function quitarElectiva(cursoId) {
   return await requestBackend(`/programacion/electivas/${cursoId}`, { method: 'DELETE' })
 }
+
+// POST /api/programacion/cursos  → agrega un curso manual (o grupo extra 50, 51, ...) sin modificar la malla
+export async function crearCursoManual({
+  periodoId,
+  codeProgram,
+  codeCourse,
+  semestre,
+  jornada,
+  cupos = null,
+  justificacion = null
+}) {
+  return await requestBackend('/programacion/cursos', {
+    method: 'POST',
+    body: JSON.stringify({
+      periodoId: Number(periodoId),
+      codeProgram,
+      codeCourse,
+      semestre: Number(semestre),
+      jornada,
+      cupos: cupos !== '' && cupos !== null && cupos !== undefined ? Number(cupos) : null,
+      justificacion: justificacion ? justificacion.trim() : null
+    })
+  })
+}
