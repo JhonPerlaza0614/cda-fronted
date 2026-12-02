@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import {
   actualizarCupos,
+  confirmarRevisionCurso,
   crearCursoManual,
   descargarProgramacionExcel,
   eliminarCursoProgramado,
@@ -37,7 +38,10 @@ const MSG_PLAZO_CERRADO = 'El plazo de edición ya cerró'
 
 // Clasificación de electivas programadas en el período (se limpian automáticamente al cambiar de período)
 const esComplementaria = (curso) => String(curso?.codigoEspacio || '').toUpperCase() === 'COMPLEMENTARIA'
-const esComplementariaPrimerSemestre = (curso) => String(curso?.codigoEspacio || '').toUpperCase() === 'ELE-PROF-COMPLEMENTARIA'
+const esComplementariaPrimerSemestre = (curso) => {
+  const cod = String(curso?.codigoEspacio || '').trim().toUpperCase()
+  return cod === 'ELE-PROF-COMPLEMENTARIA' || cod === 'ELE-COMPLEMENTARIA' || cod.startsWith('ELE-COMPLEMENTARIA-')
+}
 const esElectivaProfesional = (curso) => {
   const cod = String(curso?.codigoEspacio || '').toUpperCase()
   return cod.startsWith('ELE-PROF-') && cod !== 'ELE-PROF-COMPLEMENTARIA'
@@ -93,6 +97,7 @@ export default function CursosProgramadosPanel({
   const [guardandoManual, setGuardandoManual] = useState(false)
   const [errorManual, setErrorManual] = useState(null)
   const [eliminandoId, setEliminandoId] = useState(null)
+  const [confirmandoRevId, setConfirmandoRevId] = useState(null)
   const [ultimoCursoCreado, setUltimoCursoCreado] = useState(null)
 
   const abrirModalManual = async () => {
@@ -195,6 +200,20 @@ export default function CursosProgramadosPanel({
       onShowToast?.(err.message || 'No se pudo eliminar el curso', 'error')
     } finally {
       setEliminandoId(null)
+    }
+  }
+
+  const handleConfirmarRevision = async (curso) => {
+    const etiqueta = curso.codigoCurso || `${curso.codeCourse}${curso.grupo ? `-${curso.grupo}` : ''}`
+    setConfirmandoRevId(curso.id)
+    try {
+      await confirmarRevisionCurso(curso.id)
+      onShowToast?.(`Revisión confirmada para ${etiqueta}`, 'success')
+      await onCambio?.()
+    } catch (err) {
+      onShowToast?.(err.message || 'No se pudo confirmar la revisión del curso', 'error')
+    } finally {
+      setConfirmandoRevId(null)
     }
   }
 
@@ -828,6 +847,18 @@ export default function CursosProgramadosPanel({
                                   ? <Check size={14} />
                                   : <Pencil size={14} />}
                               <span>{guardandoCupos && filaEditando === curso.id ? 'Guardando…' : filaEditando === curso.id ? 'Listo' : 'Editar'}</span>
+                            </button>
+                          )}
+                          {puedeAjustarProgramacion && !excluido && curso.requiereRevision && (
+                            <button
+                              type="button"
+                              className="pc-btn pc-btn-primary pc-btn-sm"
+                              onClick={() => handleConfirmarRevision(curso)}
+                              disabled={confirmandoRevId === curso.id}
+                              title={`Confirmar revisión y quitar aviso (${curso.motivoRevision || 'Requiere revisión'})`}
+                            >
+                              {confirmandoRevId === curso.id ? <RefreshCw size={14} className="pc-spin" /> : <Check size={14} />}
+                              <span>{confirmandoRevId === curso.id ? 'Confirmando…' : 'Confirmar'}</span>
                             </button>
                           )}
                           {puedeAjustarProgramacion && (

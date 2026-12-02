@@ -63,16 +63,20 @@ function esEspacioElectiva(code) {
 }
 
 const ESPACIO_COMPLEMENTARIA = 'ELE-PROF-COMPLEMENTARIA'
+const PREFIJO_COMPLEMENTARIA = 'ELE-COMPLEMENTARIA'
 // Prefijos de escuela «todas las facultades»: sus electivas las ve cualquier programa
 const ESCUELAS_COMUNES = ['990', '999']
 
-// El coordinador solo programa la complementaria cuando su espacio está en el primer semestre;
-// en los demás semestres es un esqueleto que no se llena (los estudiantes escogen).
-function esEspacioComplementariaProgramable(item) {
-  return String(item?.code_course || '').toUpperCase() === ESPACIO_COMPLEMENTARIA && Number(item?.semestre) === 1
+const esCodigoComplementaria = (code) => {
+  const c = String(code || '').trim().toUpperCase()
+  return c === ESPACIO_COMPLEMENTARIA || c === PREFIJO_COMPLEMENTARIA || c.startsWith(`${PREFIJO_COMPLEMENTARIA}-`)
 }
 
-const esCodigoComplementaria = (code) => String(code || '').toUpperCase() === ESPACIO_COMPLEMENTARIA
+// Las electivas complementarias (ELE-COMPLEMENTARIA-I..VI o el heredado ELE-PROF-COMPLEMENTARIA)
+// ahora se pueden programar en cualquier semestre donde exista el espacio en la malla.
+function esEspacioComplementariaProgramable(item) {
+  return esCodigoComplementaria(item?.code_course)
+}
 
 export default function PensumView({
   programas,
@@ -302,11 +306,24 @@ export default function PensumView({
   }, [asignaturas, assignedCourseCodes])
 
   const filteredAvailableCourses = useMemo(() => {
+    const q = String(courseSearchModal || '').trim().toLowerCase()
+    if (!q) return availableCourses
     return availableCourses.filter(a =>
-      a.code_course.toLowerCase().includes(courseSearchModal.toLowerCase()) ||
-      a.name_course.toLowerCase().includes(courseSearchModal.toLowerCase())
+      String(a.code_course || '').toLowerCase().includes(q) ||
+      String(a.name_course || '').toLowerCase().includes(q)
     )
   }, [availableCourses, courseSearchModal])
+
+  // Evita congelar/crashear el navegador montando >8,000 nodos DOM a la vez en el modal
+  const MAX_VISIBLE_MODAL_COURSES = 60
+  const visibleAvailableCourses = useMemo(() => {
+    const slice = filteredAvailableCourses.slice(0, MAX_VISIBLE_MODAL_COURSES)
+    if (selectedCourseForAdd && !slice.some(c => c.code_course === selectedCourseForAdd)) {
+      const sel = filteredAvailableCourses.find(c => c.code_course === selectedCourseForAdd)
+      if (sel) return [sel, ...slice]
+    }
+    return slice
+  }, [filteredAvailableCourses, selectedCourseForAdd])
 
   // Cargar facultades desde la BD
   useEffect(() => {
@@ -753,17 +770,29 @@ export default function PensumView({
 
   const electivaPorEspacio = useMemo(() => {
     const mapa = new Map()
-    for (const e of electivasProg) mapa.set(String(e.codeEspacio).toUpperCase(), e)
+    for (const e of electivasProg) {
+      const clave = String(e.codeEspacio).toUpperCase()
+      const lista = mapa.get(clave) || []
+      lista.push(e)
+      mapa.set(clave, lista)
+    }
     return mapa
   }, [electivasProg])
 
   const puedeProgramarElectivas = !isViewingInactive && electivasMeta.periodoId !== null && electivasMeta.puedeEditar
 
-  // Espacios de la malla que todavía no tienen electiva programada
+  // Espacios disponibles para programar:
+  // - ELE-PROF-*: siempre disponibles (admiten múltiples electivas profesionales en el mismo espacio)
+  // - ELE-COMPLEMENTARIA*: disponibles mientras no tengan ya una complementaria asignada
   const espaciosLibres = useMemo(() => {
     return currentPensum
-      .filter(i => (esEspacioElectiva(i.code_course) || esEspacioComplementariaProgramable(i)) &&
-        !electivaPorEspacio.has(String(i.code_course).toUpperCase()))
+      .filter(i => {
+        if (esEspacioElectiva(i.code_course)) return true
+        if (esEspacioComplementariaProgramable(i)) {
+          return !(electivaPorEspacio.get(String(i.code_course).toUpperCase())?.length > 0)
+        }
+        return false
+      })
       .sort((a, b) => (a.semestre - b.semestre) || String(a.code_course).localeCompare(String(b.code_course)))
   }, [currentPensum, electivaPorEspacio])
 
@@ -784,9 +813,14 @@ export default function PensumView({
     })
   }, [allElectivasDisponibles, delBancoProfesional])
 
-  // Banco de la complementaria del primer semestre: todas las electivas complementarias activas
+  // Banco de complementarias: todas las electivas complementarias activas (sin los espacios placeholder)
   const bancoComplementaria = useMemo(
-    () => allElectivasDisponibles.filter(a => Boolean(a.es_complementaria) && a.activo !== false),
+    () => allElectivasDisponibles.filter(a =>
+      Boolean(a.es_complementaria) &&
+      a.activo !== false &&
+      !esCodigoComplementaria(a.code_course) &&
+      !esEspacioElectiva(a.code_course)
+    ),
     [allElectivasDisponibles]
   )
 
@@ -849,12 +883,14 @@ export default function PensumView({
     }
   }
 
-  // Lo que se muestra dentro de la tarjeta de un espacio «Electiva Profesional N»
+  // Lo que se muestra dentro de la tarjeta de un espacio «Electiva Profesional N» o «Electiva Complementaria N»
   const renderElectivaEspacio = (item) => {
     const programable = esEspacioElectiva(item.code_course) || esEspacioComplementariaProgramable(item)
     if (!programable || isViewingInactive || electivasMeta.periodoId === null) return null
-    const prog = electivaPorEspacio.get(String(item.code_course).toUpperCase())
-    if (!prog) {
+    const programadas = electivaPorEspacio.get(String(item.code_course).toUpperCase()) || []
+    const esProf = esEspacioElectiva(item.code_course)
+
+    if (programadas.length === 0) {
       if (!puedeProgramarElectivas) return null
       return (
         <button
@@ -866,45 +902,61 @@ export default function PensumView({
         </button>
       )
     }
-    const editable = puedeProgramarElectivas && !prog.idDocente
+
     return (
-      <div className="electiva-programada print-hide">
-        <div className="electiva-programada-titulo">
-          <CheckCircle2 size={13} /> {prog.nombreAsignatura}
-        </div>
-        <div className="electiva-programada-meta">
-          {prog.codigoCurso} · {prog.cupos} cupos · {prog.nombreDocente || 'Sin docente'}
-        </div>
-        {prog.sinDocentesAsociados && (
-          <div className="electiva-programada-alerta">
-            <AlertTriangle size={12} />
-            <span>No hay docentes asociados a esta electiva. El administrador debe registrar la disponibilidad de un docente en su nombre.</span>
-          </div>
-        )}
-        {editable && (
-          <div className="electiva-programada-acciones">
-            <button
-              type="button"
-              className="btn-card-tool"
-              title="Modificar electiva"
-              onClick={() => abrirModalElectiva({
-                cursoId: prog.cursoId,
-                codeEspacio: item.code_course,
-                codeCourse: prog.codeCourse,
-                cupos: String(prog.cupos ?? '')
-              })}
-            >
-              <Edit3 size={13} />
-            </button>
-            <button
-              type="button"
-              className="btn-card-tool tool-danger"
-              title="Quitar electiva"
-              onClick={() => quitarElectivaProg(prog)}
-            >
-              <Trash2 size={13} />
-            </button>
-          </div>
+      <div className="print-hide" style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+        {programadas.map((prog) => {
+          const editable = puedeProgramarElectivas && !prog.idDocente
+          return (
+            <div key={prog.cursoId} className="electiva-programada">
+              <div className="electiva-programada-titulo">
+                <CheckCircle2 size={13} /> {prog.nombreAsignatura}
+              </div>
+              <div className="electiva-programada-meta">
+                {prog.codigoCurso} · {prog.cupos} cupos · {prog.nombreDocente || 'Sin docente'}
+              </div>
+              {prog.sinDocentesAsociados && (
+                <div className="electiva-programada-alerta">
+                  <AlertTriangle size={12} />
+                  <span>No hay docentes asociados a esta electiva. El administrador debe registrar la disponibilidad de un docente en su nombre.</span>
+                </div>
+              )}
+              {editable && (
+                <div className="electiva-programada-acciones">
+                  <button
+                    type="button"
+                    className="btn-card-tool"
+                    title="Modificar electiva"
+                    onClick={() => abrirModalElectiva({
+                      cursoId: prog.cursoId,
+                      codeEspacio: item.code_course,
+                      codeCourse: prog.codeCourse,
+                      cupos: String(prog.cupos ?? '')
+                    })}
+                  >
+                    <Edit3 size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-card-tool tool-danger"
+                    title="Quitar electiva"
+                    onClick={() => quitarElectivaProg(prog)}
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              )}
+            </div>
+          )
+        })}
+        {puedeProgramarElectivas && esProf && (
+          <button
+            type="button"
+            className="btn-programar-electiva"
+            onClick={() => abrirModalElectiva({ codeEspacio: item.code_course })}
+          >
+            <Plus size={12} /> Agregar otra electiva
+          </button>
         )}
       </div>
     )
@@ -2555,29 +2607,36 @@ export default function PensumView({
                           </button>
                         </div>
                       ) : (
-                        filteredAvailableCourses.map((c) => (
-                          <label
-                            key={c.code_course}
-                            className={`course-picker-item ${selectedCourseForAdd === c.code_course ? 'selected' : ''}`}
-                          >
-                            <input
-                              type="radio"
-                              name="coursePicker"
-                              value={c.code_course}
-                              checked={selectedCourseForAdd === c.code_course}
-                              onChange={() => setSelectedCourseForAdd(c.code_course)}
-                            />
-                            <div className="picker-item-details">
-                              <div className="picker-item-info">
-                                <span className="picker-code">{c.code_course}</span>
-                                <span className="picker-name">{c.name_course}</span>
+                        <>
+                          {visibleAvailableCourses.map((c) => (
+                            <label
+                              key={c.code_course}
+                              className={`course-picker-item ${selectedCourseForAdd === c.code_course ? 'selected' : ''}`}
+                            >
+                              <input
+                                type="radio"
+                                name="coursePicker"
+                                value={c.code_course}
+                                checked={selectedCourseForAdd === c.code_course}
+                                onChange={() => setSelectedCourseForAdd(c.code_course)}
+                              />
+                              <div className="picker-item-details">
+                                <div className="picker-item-info">
+                                  <span className="picker-code">{c.code_course}</span>
+                                  <span className="picker-name">{c.name_course}</span>
+                                </div>
+                                <span className="picker-credits-tag">
+                                  {c.credits && c.credits > 0 ? `${c.credits} ${c.credits === 1 ? 'crédito' : 'créditos'}` : '? créditos'}
+                                </span>
                               </div>
-                              <span className="picker-credits-tag">
-                                {c.credits && c.credits > 0 ? `${c.credits} ${c.credits === 1 ? 'crédito' : 'créditos'}` : '? créditos'}
-                              </span>
+                            </label>
+                          ))}
+                          {filteredAvailableCourses.length > visibleAvailableCourses.length && (
+                            <div style={{ padding: '0.5rem 0.75rem', fontSize: '0.78rem', color: '#64748b', textAlign: 'center', background: '#f8fafc', borderTop: '1px solid #e2e8f0' }}>
+                              Mostrando {visibleAvailableCourses.length} de {filteredAvailableCourses.length} asignaturas. Escribe el código o nombre arriba para filtrar.
                             </div>
-                          </label>
-                        ))
+                          )}
+                        </>
                       )}
                     </div>
                   </>
@@ -2762,7 +2821,7 @@ export default function PensumView({
                             {libres(bancoProfesional).map(opcion)}
                           </optgroup>
                           {hayEspacioComplementariaLibre && (
-                            <optgroup label="Electivas complementarias (primer semestre)">
+                            <optgroup label="Electivas complementarias">
                               {libres(bancoComplementaria).map(opcion)}
                             </optgroup>
                           )}
