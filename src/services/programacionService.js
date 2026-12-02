@@ -236,3 +236,8 @@ export async function crearCursoManual({
     })
   })
 }
+
+// DELETE /api/programacion/cursos/{id}  → elimina definitivamente un curso sin docente y renumera grupos
+export async function eliminarCursoProgramado(cursoId) {
+  return await requestBackend(`/programacion/cursos/${cursoId}`, { method: 'DELETE' })
+}
