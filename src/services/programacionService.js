@@ -241,3 +241,8 @@ export async function crearCursoManual({
 export async function eliminarCursoProgramado(cursoId) {
   return await requestBackend(`/programacion/cursos/${cursoId}`, { method: 'DELETE' })
 }
+
+// PATCH /api/programacion/cursos/{id}/confirmar-revision  → quita el aviso «Requiere revisión»
+export async function confirmarRevisionCurso(cursoId) {
+  return await requestBackend(`/programacion/cursos/${cursoId}/confirmar-revision`, { method: 'PATCH' })
+}
