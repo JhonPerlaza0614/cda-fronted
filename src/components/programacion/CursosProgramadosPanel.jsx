@@ -12,6 +12,7 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  Trash2,
   UserX,
   X
 } from 'lucide-react'
@@ -19,6 +20,7 @@ import {
   actualizarCupos,
   crearCursoManual,
   descargarProgramacionExcel,
+  eliminarCursoProgramado,
   excluirCurso,
   getVistaPreviaExclusion,
   reactivarCurso
@@ -90,6 +92,8 @@ export default function CursosProgramadosPanel({
   const [busquedaAsigManual, setBusquedaAsigManual] = useState('')
   const [guardandoManual, setGuardandoManual] = useState(false)
   const [errorManual, setErrorManual] = useState(null)
+  const [eliminandoId, setEliminandoId] = useState(null)
+  const [ultimoCursoCreado, setUltimoCursoCreado] = useState(null)
 
   const abrirModalManual = async () => {
     const progInicial = filtroPrograma || (programas[0]?.code_program ?? '')
@@ -150,13 +154,47 @@ export default function CursosProgramadosPanel({
         justificacion: modalManual.justificacion
       })
       const codigoGrupo = creado?.codigoCurso || `${modalManual.codeCourse}-${creado?.grupo ?? 50}`
-      onShowToast?.(`Curso ${codigoGrupo} agregado a la programación`, 'success')
+      onShowToast?.(
+        `Curso ${codigoGrupo} agregado. Ya aparece en Asignación Docente para designar profesor.`,
+        'success'
+      )
+      setUltimoCursoCreado({
+        codigoGrupo,
+        nombre: creado?.nombreAsignatura || modalManual.codeCourse,
+        programa: modalManual.codeProgram,
+        semestre: modalManual.semestre
+      })
+      // Filtrar por el curso recién creado para que sea visible de inmediato sin buscarlo en la última página
+      setFiltroPrograma('')
+      setFiltroAsignatura('')
+      setFiltroJornada('')
+      setFiltroTipo('')
+      setBusqueda(codigoGrupo)
+      setPaginaActual(1)
       setModalManual(null)
       await onCambio?.()
     } catch (err) {
       setErrorManual(err.message || 'No se pudo agregar el curso manual')
     } finally {
       setGuardandoManual(false)
+    }
+  }
+
+  const handleEliminarCurso = async (curso) => {
+    const etiqueta = curso.codigoCurso || `${curso.codeCourse}${curso.grupo ? `-${curso.grupo}` : ''}`
+    const ok = window.confirm(
+      `¿Eliminar definitivamente el curso ${etiqueta} (${curso.nombreAsignatura}) de la programación?\n\nEsta acción lo borra de la base de datos y renumera los grupos restantes.`
+    )
+    if (!ok) return
+    setEliminandoId(curso.id)
+    try {
+      await eliminarCursoProgramado(curso.id)
+      onShowToast?.(`Curso ${etiqueta} eliminado de la programación`, 'info')
+      await onCambio?.()
+    } catch (err) {
+      onShowToast?.(err.message || 'No se pudo eliminar el curso', 'error')
+    } finally {
+      setEliminandoId(null)
     }
   }
 
@@ -546,6 +584,28 @@ export default function CursosProgramadosPanel({
         </div>
       </div>
 
+      {ultimoCursoCreado && (
+        <div
+          className="pc-alert pc-alert-info"
+          role="status"
+          style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}
+        >
+          <span>
+            <strong>Curso {ultimoCursoCreado.codigoGrupo}</strong> ({ultimoCursoCreado.nombre}, {ultimoCursoCreado.programa} Sem {ultimoCursoCreado.semestre}) agregado. Ya está disponible en <strong>Asignación Docente</strong> para designar profesor.
+          </span>
+          <button
+            type="button"
+            className="pc-btn pc-btn-secondary pc-btn-sm"
+            onClick={() => {
+              setUltimoCursoCreado(null)
+              setBusqueda('')
+            }}
+          >
+            Ver todos los cursos
+          </button>
+        </div>
+      )}
+
       {!cargandoCuposConfig && !puedeEditarCupos && !plazoAbierto && (
         <div className="pc-alert pc-alert-warning" role="status">
           <AlertTriangle size={18} />
@@ -790,6 +850,18 @@ export default function CursosProgramadosPanel({
                                 <span>Excluir</span>
                               </button>
                             )
+                          )}
+                          {puedeAjustarProgramacion && !curso.idDocente && (
+                            <button
+                              type="button"
+                              className="pc-btn pc-btn-danger-outline pc-btn-sm"
+                              onClick={() => handleEliminarCurso(curso)}
+                              disabled={eliminandoId === curso.id}
+                              title="Eliminar definitivamente este curso sin docente de la base de datos"
+                              style={{ padding: '0.35rem 0.5rem' }}
+                            >
+                              {eliminandoId === curso.id ? <RefreshCw size={14} className="pc-spin" /> : <Trash2 size={14} />}
+                            </button>
                           )}
                         </div>
                       </td>
@@ -1127,7 +1199,7 @@ export default function CursosProgramadosPanel({
 
         return (
           <div
-            className="pc-modal-overlay"
+            className="pc-modal-backdrop"
             onClick={() => !guardandoManual && setModalManual(null)}
             role="dialog"
             aria-modal="true"
@@ -1135,7 +1207,7 @@ export default function CursosProgramadosPanel({
           >
             <div
               className="pc-modal"
-              style={{ maxWidth: '580px', maxHeight: '90dvh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
+              style={{ maxWidth: '580px', width: '95%', maxHeight: '90dvh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
               onClick={(e) => e.stopPropagation()}
             >
               <form onSubmit={handleGuardarCursoManual} style={{ display: 'flex', flexDirection: 'column', minHeight: 0, flex: 1 }}>
@@ -1143,7 +1215,7 @@ export default function CursosProgramadosPanel({
                   <div>
                     <h3 id="pc-modal-manual-titulo" style={{ margin: 0 }}>Agregar curso manual a la programación</h3>
                     <p style={{ margin: '0.25rem 0 0', fontSize: '0.82rem', color: '#64748b' }}>
-                      Crea un curso puntual o un grupo adicional consecutivo (50, 51, …) sin modificar la malla curricular.
+                      Crea un curso o grupo adicional (50, 51, …) sin modificar la malla. Luego podrás asignarle docente en <strong>Asignación Docente</strong>.
                     </p>
                   </div>
                   <button
