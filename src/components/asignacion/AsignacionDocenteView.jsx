@@ -1815,7 +1815,14 @@ export default function AsignacionDocenteView({
                         fontSize: '0.83rem',
                         color: '#1e3a8a',
                       }}>
-                        <span><strong>Seleccionada:</strong> {modalComp.codeCourse} — {sel?.nombre || ''}</span>
+                        <span>
+                          <strong>Seleccionada:</strong> {modalComp.codeCourse} — {sel?.nombre || ''}
+                          {sel?.credits != null && (
+                            <span style={{ marginLeft: '0.4rem', fontWeight: 600, color: '#2563eb' }}>
+                              ({sel.credits} {sel.credits === 1 ? 'crédito' : 'créditos'})
+                            </span>
+                          )}
+                        </span>
                         <button
                           type="button"
                           className="btn-icon"
@@ -1876,11 +1883,23 @@ export default function AsignacionDocenteView({
                                 }}
                               >
                                 <span><strong>{a.codeCourse}</strong> — {a.nombre}</span>
-                                {yaPropuesta && (
-                                  <span style={{ fontSize: '0.72rem', color: '#b45309', flexShrink: 0 }}>
-                                    Propuesta por {a.programadaPor} · creará nuevo grupo
+                                <span style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
+                                  {yaPropuesta && (
+                                    <span style={{ fontSize: '0.72rem', color: '#b45309' }}>
+                                      Propuesta por {a.programadaPor} · nuevo grupo
+                                    </span>
+                                  )}
+                                  <span style={{
+                                    fontSize: '0.73rem',
+                                    fontWeight: 600,
+                                    color: '#334155',
+                                    background: '#f1f5f9',
+                                    padding: '0.12rem 0.45rem',
+                                    borderRadius: '999px'
+                                  }}>
+                                    {a.credits ?? 0} cr
                                   </span>
-                                )}
+                                </span>
                               </button>
                             )
                           })}

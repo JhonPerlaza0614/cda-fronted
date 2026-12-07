@@ -735,6 +735,7 @@ export default function PensumView({
   const [pendientesObligatorias, setPendientesObligatorias] = useState([])
   const [electivasMeta, setElectivasMeta] = useState({ periodoId: null, plazoAbierto: false, puedeEditar: false })
   const [electivaModal, setElectivaModal] = useState(null)
+  const [busquedaElectivaModal, setBusquedaElectivaModal] = useState('')
   const [electivaSaving, setElectivaSaving] = useState(false)
 
   const cargarElectivasProg = useCallback(async () => {
@@ -835,6 +836,7 @@ export default function PensumView({
   }
 
   const abrirModalElectiva = (config) => {
+    setBusquedaElectivaModal('')
     setElectivaModal({ cursoId: null, codeEspacio: '', codeCourse: '', cupos: '', ...config })
   }
 
@@ -2792,43 +2794,156 @@ export default function PensumView({
                 </p>
 
                 <div className="form-group" style={{ marginTop: '1rem' }}>
-                  <label htmlFor="electiva-asignatura">Electiva:</label>
-                  <select
-                    id="electiva-asignatura"
+                  <label htmlFor="electiva-asignatura-busqueda">Electiva:</label>
+                  <input
+                    id="electiva-asignatura-busqueda"
+                    type="text"
                     className="select-input"
-                    value={electivaModal.codeCourse}
-                    onChange={(e) => setElectivaModal(m => ({
-                      ...m,
-                      codeCourse: e.target.value,
-                      codeEspacio: compatibles(e.target.value, m.codeEspacio) ? m.codeEspacio : ''
-                    }))}
-                  >
-                    <option value="">Selecciona una electiva…</option>
-                    {(() => {
-                      const libres = (lista) => lista.filter(a => a.code_course === electivaModal.codeCourse ||
-                        !electivasProg.some(p => p.codeCourse === a.code_course))
-                      const opcion = (a) => (
-                        <option key={a.code_course} value={a.code_course}>
-                          {a.code_course} · {a.name_course}
-                        </option>
-                      )
-                      if (electivaModal.codeEspacio) {
-                        return libres(bancoDeEspacio(electivaModal.codeEspacio)).map(opcion)
-                      }
-                      return (
-                        <>
-                          <optgroup label="Electivas profesionales">
-                            {libres(bancoProfesional).map(opcion)}
-                          </optgroup>
-                          {hayEspacioComplementariaLibre && (
-                            <optgroup label="Electivas complementarias">
-                              {libres(bancoComplementaria).map(opcion)}
-                            </optgroup>
+                    placeholder="Buscar electiva por nombre o código..."
+                    value={busquedaElectivaModal}
+                    onChange={(e) => setBusquedaElectivaModal(e.target.value)}
+                    style={{ marginBottom: '0.45rem' }}
+                  />
+                  {(() => {
+                    const libres = (lista) => lista.filter(a => a.code_course === electivaModal.codeCourse ||
+                      !electivasProg.some(p => p.codeCourse === a.code_course))
+                    const baseOpciones = electivaModal.codeEspacio
+                      ? libres(bancoDeEspacio(electivaModal.codeEspacio)).map(a => ({
+                          ...a,
+                          _tipo: esCodigoComplementaria(electivaModal.codeEspacio) ? 'Complementaria' : 'Profesional'
+                        }))
+                      : [
+                          ...libres(bancoProfesional).map(a => ({ ...a, _tipo: 'Profesional' })),
+                          ...(hayEspacioComplementariaLibre
+                            ? libres(bancoComplementaria).map(a => ({ ...a, _tipo: 'Complementaria' }))
+                            : [])
+                        ]
+
+                    const sel = electivaModal.codeCourse
+                      ? baseOpciones.find(a => a.code_course === electivaModal.codeCourse)
+                        || allElectivasDisponibles.find(a => a.code_course === electivaModal.codeCourse)
+                      : null
+
+                    const q = busquedaElectivaModal.trim().toLowerCase()
+                    const filtradas = q
+                      ? baseOpciones.filter(a =>
+                          `${a.code_course || ''} ${a.name_course || ''}`.toLowerCase().includes(q)
+                        )
+                      : baseOpciones
+                    const visibles = filtradas.slice(0, 50)
+
+                    return (
+                      <>
+                        {sel && (
+                          <div style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '0.5rem',
+                            padding: '0.45rem 0.65rem',
+                            background: '#eff6ff',
+                            border: '1px solid #93c5fd',
+                            borderRadius: '8px',
+                            fontSize: '0.83rem',
+                            color: '#1e3a8a',
+                            marginBottom: '0.45rem'
+                          }}>
+                            <span>
+                              <strong>Seleccionada:</strong> {sel.code_course} — {sel.name_course}
+                              {sel.credits != null && (
+                                <span style={{ marginLeft: '0.4rem', fontWeight: 600, color: '#2563eb' }}>
+                                  ({sel.credits} {sel.credits === 1 ? 'crédito' : 'créditos'})
+                                </span>
+                              )}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setElectivaModal(m => ({ ...m, codeCourse: '' }))}
+                              style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#1e3a8a', padding: '0 0.2rem' }}
+                              title="Quitar selección"
+                            >
+                              <X size={14} />
+                            </button>
+                          </div>
+                        )}
+                        <div style={{
+                          maxHeight: '190px',
+                          overflowY: 'auto',
+                          border: '1px solid #cbd5e1',
+                          borderRadius: '8px',
+                          background: '#ffffff'
+                        }}>
+                          {visibles.length === 0 ? (
+                            <div style={{ padding: '0.75rem', fontSize: '0.82rem', color: '#64748b', textAlign: 'center' }}>
+                              No se encontraron electivas{busquedaElectivaModal ? ` para "${busquedaElectivaModal}"` : ''}.
+                            </div>
+                          ) : (
+                            <>
+                              {visibles.map(a => {
+                                const elegida = a.code_course === electivaModal.codeCourse
+                                return (
+                                  <button
+                                    key={a.code_course}
+                                    type="button"
+                                    onClick={() => setElectivaModal(m => ({
+                                      ...m,
+                                      codeCourse: a.code_course,
+                                      codeEspacio: compatibles(a.code_course, m.codeEspacio) ? m.codeEspacio : ''
+                                    }))}
+                                    style={{
+                                      width: '100%',
+                                      display: 'flex',
+                                      justifyContent: 'space-between',
+                                      alignItems: 'center',
+                                      gap: '0.5rem',
+                                      padding: '0.5rem 0.7rem',
+                                      border: 'none',
+                                      borderBottom: '1px solid #f1f5f9',
+                                      background: elegida ? '#dbeafe' : 'transparent',
+                                      color: '#0f172a',
+                                      fontSize: '0.82rem',
+                                      textAlign: 'left',
+                                      cursor: 'pointer'
+                                    }}
+                                  >
+                                    <span><strong>{a.code_course}</strong> — {a.name_course}</span>
+                                    <span style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}>
+                                      {!electivaModal.codeEspacio && (
+                                        <span style={{
+                                          fontSize: '0.7rem',
+                                          color: a._tipo === 'Complementaria' ? '#7c3aed' : '#0369a1',
+                                          background: a._tipo === 'Complementaria' ? '#f5f3ff' : '#f0f9ff',
+                                          padding: '0.1rem 0.4rem',
+                                          borderRadius: '999px'
+                                        }}>
+                                          {a._tipo}
+                                        </span>
+                                      )}
+                                      <span style={{
+                                        fontSize: '0.73rem',
+                                        fontWeight: 600,
+                                        color: '#334155',
+                                        background: '#f1f5f9',
+                                        padding: '0.12rem 0.45rem',
+                                        borderRadius: '999px'
+                                      }}>
+                                        {a.credits ?? 0} cr
+                                      </span>
+                                    </span>
+                                  </button>
+                                )
+                              })}
+                              {filtradas.length > 50 && (
+                                <div style={{ padding: '0.45rem 0.7rem', fontSize: '0.75rem', color: '#64748b', background: '#f8fafc', textAlign: 'center' }}>
+                                  Mostrando 50 de {filtradas.length}. Escribe más letras del nombre o código para filtrar.
+                                </div>
+                              )}
+                            </>
                           )}
-                        </>
-                      )
-                    })()}
-                  </select>
+                        </div>
+                      </>
+                    )
+                  })()}
                 </div>
 
                 <div className="form-group" style={{ marginTop: '1rem' }}>
