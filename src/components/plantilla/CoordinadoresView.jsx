@@ -50,6 +50,7 @@ export default function CoordinadoresView({
   const [categoryFilter, setCategoryFilter] = useState('ALL')
   const [contractFilter, setContractFilter] = useState('ALL')
   const [isModalOpen, setIsModalOpen] = useState(false)
+  const [busquedaDocente, setBusquedaDocente] = useState('')
   const [editingCoord, setEditingCoord] = useState(null)
   const [deletingCoord, setDeletingCoord] = useState(null)
   const [submitting, setSubmitting] = useState(false)
@@ -85,10 +86,12 @@ export default function CoordinadoresView({
 
   const handleOpenCreate = () => {
     setEditingCoord(null)
+    setBusquedaDocente('')
+    const progInicial = programas[0] || null
     setFormData({
       docente_id: docentes[0]?.id != null ? String(docentes[0].id) : '',
-      correo_institucional: '',
-      code_program: programas[0]?.code_program || '',
+      correo_institucional: progInicial?.correo_coordinacion || '',
+      code_program: progInicial?.code_program || '',
       activo: true
     })
     setIsModalOpen(true)
@@ -96,6 +99,7 @@ export default function CoordinadoresView({
 
   const handleOpenEdit = (coord) => {
     setEditingCoord(coord)
+    setBusquedaDocente('')
     setFormData({
       docente_id: coord.docente_id != null ? String(coord.docente_id) : '',
       correo_institucional: coord.correo_institucional || '',
@@ -460,18 +464,110 @@ export default function CoordinadoresView({
                 {/* Docente designado */}
                 <div className="form-group">
                   <label>Docente designado como Coordinador *</label>
-                  <select
-                    required
-                    value={formData.docente_id}
-                    onChange={(e) => setFormData({ ...formData, docente_id: e.target.value })}
-                  >
-                    <option value="">-- Seleccione un docente --</option>
-                    {docentes.map(d => (
-                      <option key={d.id} value={String(d.id)}>
-                        {d.nombres} {d.apellidos} — Doc. {d.numeroDocumento || d.numero_documento}
-                      </option>
-                    ))}
-                  </select>
+                  <input
+                    type="text"
+                    placeholder="Buscar docente por nombre, documento o correo..."
+                    value={busquedaDocente}
+                    onChange={(e) => setBusquedaDocente(e.target.value)}
+                    style={{ marginBottom: '0.45rem' }}
+                  />
+                  {(() => {
+                    const sel = formData.docente_id
+                      ? docentes.find(d => String(d.id) === String(formData.docente_id))
+                      : null
+                    const q = busquedaDocente.trim().toLowerCase()
+                    const filtrados = q
+                      ? docentes.filter(d =>
+                          `${d.nombres || ''} ${d.apellidos || ''} ${d.numeroDocumento || d.numero_documento || ''} ${d.correoInstitucional || d.correo_institucional || ''}`
+                            .toLowerCase()
+                            .includes(q)
+                        )
+                      : docentes
+                    const visibles = filtrados.slice(0, 40)
+                    return (
+                      <>
+                        {sel && (
+                          <div style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '0.5rem',
+                            padding: '0.45rem 0.65rem',
+                            background: '#eff6ff',
+                            border: '1px solid #93c5fd',
+                            borderRadius: '8px',
+                            fontSize: '0.82rem',
+                            color: '#1e3a8a',
+                            marginBottom: '0.45rem'
+                          }}>
+                            <span>
+                              <strong>Seleccionado:</strong> {sel.nombres} {sel.apellidos} — Doc. {sel.numeroDocumento || sel.numero_documento}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setFormData({ ...formData, docente_id: '' })}
+                              style={{ background: 'none', border: 'none', color: '#1e3a8a', cursor: 'pointer', fontWeight: 700 }}
+                              title="Quitar selección"
+                            >
+                              ✕
+                            </button>
+                          </div>
+                        )}
+                        <div style={{
+                          maxHeight: '175px',
+                          overflowY: 'auto',
+                          border: '1px solid #cbd5e1',
+                          borderRadius: '8px',
+                          backgroundColor: '#ffffff'
+                        }}>
+                          {visibles.length === 0 ? (
+                            <div style={{ padding: '0.7rem', fontSize: '0.82rem', color: '#64748b', textAlign: 'center' }}>
+                              No se encontraron docentes{busquedaDocente ? ` para "${busquedaDocente}"` : ''}.
+                            </div>
+                          ) : (
+                            <>
+                              {visibles.map(d => {
+                                const elegido = String(d.id) === String(formData.docente_id)
+                                const docNum = d.numeroDocumento || d.numero_documento || ''
+                                return (
+                                  <button
+                                    key={d.id}
+                                    type="button"
+                                    onClick={() => setFormData({ ...formData, docente_id: String(d.id) })}
+                                    style={{
+                                      width: '100%',
+                                      display: 'flex',
+                                      justifyContent: 'space-between',
+                                      alignItems: 'center',
+                                      gap: '0.5rem',
+                                      padding: '0.48rem 0.7rem',
+                                      border: 'none',
+                                      borderBottom: '1px solid #f1f5f9',
+                                      backgroundColor: elegido ? '#dbeafe' : 'transparent',
+                                      color: '#0f172a',
+                                      fontSize: '0.81rem',
+                                      textAlign: 'left',
+                                      cursor: 'pointer'
+                                    }}
+                                  >
+                                    <span><strong>{d.nombres} {d.apellidos}</strong></span>
+                                    <span style={{ fontSize: '0.73rem', color: '#475569', flexShrink: 0 }}>
+                                      Doc. {docNum}
+                                    </span>
+                                  </button>
+                                )
+                              })}
+                              {filtrados.length > 40 && (
+                                <div style={{ padding: '0.4rem 0.7rem', fontSize: '0.74rem', color: '#64748b', textAlign: 'center', backgroundColor: '#f8fafc' }}>
+                                  Mostrando 40 de {filtrados.length}. Escribe nombre o documento para filtrar.
+                                </div>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      </>
+                    )
+                  })()}
                 </div>
 
                 {/* Programa vinculado */}
@@ -480,7 +576,15 @@ export default function CoordinadoresView({
                   <select
                     required
                     value={formData.code_program}
-                    onChange={(e) => setFormData({ ...formData, code_program: e.target.value })}
+                    onChange={(e) => {
+                      const nextCode = e.target.value
+                      const progSel = programas.find(p => p.code_program === nextCode)
+                      setFormData({
+                        ...formData,
+                        code_program: nextCode,
+                        correo_institucional: progSel?.correo_coordinacion || ''
+                      })
+                    }}
                   >
                     <option value="">-- Seleccione un programa --</option>
                     {programas.map(p => (
@@ -492,16 +596,29 @@ export default function CoordinadoresView({
                 </div>
 
                 {/* Correo institucional de coordinación */}
-                <div className="form-group">
-                  <label>Correo Institucional de Coordinación *</label>
-                  <input
-                    type="email"
-                    required
-                    placeholder="Ej. coordinacion.sistemas@correounivalle.edu.co"
-                    value={formData.correo_institucional}
-                    onChange={(e) => setFormData({ ...formData, correo_institucional: e.target.value })}
-                  />
-                </div>
+                {(() => {
+                  const progSel = programas.find(p => p.code_program === formData.code_program)
+                  const correoAuto = progSel?.correo_coordinacion || ''
+                  return (
+                    <div className="form-group">
+                      <label>Correo Institucional de Coordinación *</label>
+                      <input
+                        type="email"
+                        required
+                        readOnly={Boolean(correoAuto)}
+                        placeholder="Ej. coordinacion.sistemas@correounivalle.edu.co"
+                        value={correoAuto || formData.correo_institucional}
+                        onChange={(e) => setFormData({ ...formData, correo_institucional: e.target.value })}
+                        style={correoAuto ? { backgroundColor: '#f1f5f9', color: '#1d4ed8', cursor: 'not-allowed' } : undefined}
+                      />
+                      <small style={{ fontSize: '0.78rem', color: '#64748b' }}>
+                        {correoAuto
+                          ? 'Asignado automáticamente según el programa académico.'
+                          : 'Este programa aún no tiene correo configurado; ingrésalo aquí o configúralo en Programas.'}
+                      </small>
+                    </div>
+                  )
+                })()}
 
                 {/* Activo */}
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginTop: '0.5rem' }}>
