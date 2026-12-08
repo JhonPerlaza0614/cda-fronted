@@ -50,6 +50,10 @@ export function consultarMiDisponibilidad() {
   return request('/disponibilidades/me')
 }
 
+export function consultarDisponibilidadesPorPeriodo(periodoId) {
+  return request(`/disponibilidades/periodo/${encodeURIComponent(periodoId)}`)
+}
+
 export async function consultarPeriodoVigente() {
   try {
     return await request('/periodos/vigente')
