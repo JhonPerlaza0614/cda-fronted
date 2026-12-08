@@ -154,6 +154,7 @@ export async function createPrograma(programa) {
       id_facultad_programa: programa.id_facultad_programa ? parseInt(programa.id_facultad_programa, 10) : null,
       apertura: programa.apertura || null,
       numero_resolucion: String(programa.numero_resolucion || '').trim(),
+      correo_coordinacion: programa.correo_coordinacion ? String(programa.correo_coordinacion).trim().toLowerCase() : null,
       jornada: jornadaNorm,
       ingreso: programa.ingreso || 'SEMESTRAL'
     }
@@ -209,6 +210,9 @@ export async function updatePrograma(code_program, changes) {
     }
     if (changes.apertura !== undefined) payload.apertura = changes.apertura || null
     if (changes.numero_resolucion !== undefined) payload.numero_resolucion = String(changes.numero_resolucion).trim()
+    if (changes.correo_coordinacion !== undefined) {
+      payload.correo_coordinacion = changes.correo_coordinacion ? String(changes.correo_coordinacion).trim().toLowerCase() : ''
+    }
     if (changes.id_coordinador_nuevo !== undefined) {
       payload.id_coordinador_nuevo = parseInt(changes.id_coordinador_nuevo, 10)
     }

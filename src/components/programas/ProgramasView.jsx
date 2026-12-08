@@ -74,6 +74,7 @@ export default function ProgramasView({
     numero_semestre: 0,
     id_facultad_programa: '',
     apertura: '',
+    correo_coordinacion: '',
     id_coordinador_nuevo: '',
   })
 
@@ -138,6 +139,7 @@ export default function ProgramasView({
       numero_semestre: 0,
       id_facultad_programa: '',
       apertura: '',
+      correo_coordinacion: '',
       id_coordinador_nuevo: '',
     })
     setAssignedCoordinator(null)
@@ -157,6 +159,7 @@ export default function ProgramasView({
       numero_semestre: prog.numero_semestre !== undefined && prog.numero_semestre !== null ? prog.numero_semestre : 10,
       id_facultad_programa: prog.id_facultad_programa ? String(prog.id_facultad_programa) : '',
       apertura: prog.apertura || '',
+      correo_coordinacion: prog.correo_coordinacion || '',
       id_coordinador_nuevo: '',
     })
 
@@ -235,6 +238,7 @@ export default function ProgramasView({
           numero_resolucion: numeroResolucion,
           id_facultad_programa: formData.id_facultad_programa ? parseInt(formData.id_facultad_programa, 10) : null,
           apertura: formData.apertura || null,
+          correo_coordinacion: formData.correo_coordinacion ? formData.correo_coordinacion.trim().toLowerCase() : '',
         })
         await actualizarEscuelasDePrograma(editingProgram.code_program, codigosEscuelas)
         onShowToast('Programa actualizado correctamente', 'success')
@@ -250,6 +254,7 @@ export default function ProgramasView({
           numero_semestre: numSemestres,
           id_facultad_programa: formData.id_facultad_programa ? parseInt(formData.id_facultad_programa, 10) : null,
           apertura: formData.apertura || null,
+          correo_coordinacion: formData.correo_coordinacion ? formData.correo_coordinacion.trim().toLowerCase() : null,
         })
         const createdCode = created?.code_program || formData.code_program.trim().toUpperCase()
         if (codigosEscuelas.length > 0 && createdCode) {
@@ -639,6 +644,22 @@ export default function ProgramasView({
                     </small>
                   </div>
                 )}
+
+                {/* Correo institucional de coordinación del programa */}
+                <div className="form-group">
+                  <label htmlFor="correo_coordinacion">Correo de Coordinación del Programa (opcional)</label>
+                  <input
+                    id="correo_coordinacion"
+                    type="email"
+                    maxLength={150}
+                    placeholder="Ej. ingenieria.industrial.palmira@correounivalle.edu.co"
+                    value={formData.correo_coordinacion}
+                    onChange={(e) => setFormData({ ...formData, correo_coordinacion: e.target.value })}
+                  />
+                  <small className="form-hint">
+                    Se asignará automáticamente al designar un coordinador para este programa.
+                  </small>
+                </div>
 
                 {/* Escuelas / Unidades Académicas asociadas al programa (define banco de electivas profesionales) */}
                 <div className="form-group">
