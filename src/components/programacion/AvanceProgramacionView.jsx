@@ -132,11 +132,41 @@ export default function AvanceProgramacionView({ periodoId, onShowToast }) {
   const docentesSinDisponibilidad = avance.docentesSinDisponibilidad || []
 
   const kpis = [
-    { label: 'Cursos generados', value: totales.generados, icon: ClipboardList, tone: 'blue' },
-    { label: 'Con docente asignado', value: totales.conDocente, icon: UserCheck, tone: 'green' },
-    { label: 'Horarios de docentes sin asignar', value: totales.pendientesAsignacion, icon: Users, tone: 'amber' },
-    { label: 'Docentes pendientes de contratación', value: totales.pendientesContratacion, icon: UserPlus, tone: 'red' },
-    { label: 'Docentes sin disponibilidad', value: totales.docentesSinDisponibilidad, icon: Mail, tone: 'violet' },
+    {
+      label: 'Asignaturas generadas',
+      title: 'Total de asignaturas programadas en el período (sin contar excluidas)',
+      value: totales.generados,
+      icon: ClipboardList,
+      tone: 'blue',
+    },
+    {
+      label: 'Asignaturas con docente',
+      title: 'Asignaturas generadas que ya tienen un docente asignado',
+      value: totales.conDocente,
+      icon: UserCheck,
+      tone: 'green',
+    },
+    {
+      label: 'Asignaturas por asignar docente',
+      title: 'Asignaturas sin docente asignado que sí tienen al menos un docente asociado disponible',
+      value: totales.pendientesAsignacion,
+      icon: Users,
+      tone: 'amber',
+    },
+    {
+      label: 'Asignaturas sin docente asociado',
+      title: 'Asignaturas sin ningún docente asociado para dictarlas (requieren vinculación o contratación)',
+      value: totales.pendientesContratacion,
+      icon: UserPlus,
+      tone: 'red',
+    },
+    {
+      label: 'Docentes sin disponibilidad',
+      title: 'Docentes activos que aún no registran su disponibilidad horaria para este período',
+      value: totales.docentesSinDisponibilidad,
+      icon: Mail,
+      tone: 'violet',
+    },
   ]
 
   const ventanaDocente = {
@@ -205,8 +235,8 @@ export default function AvanceProgramacionView({ periodoId, onShowToast }) {
       </div>
 
       <div className="ap-kpis">
-        {kpis.map(({ label, value, icon: Icon, tone }) => (
-          <div key={label} className={`ap-kpi ap-kpi-${tone}`}>
+        {kpis.map(({ label, title, value, icon: Icon, tone }) => (
+          <div key={label} className={`ap-kpi ap-kpi-${tone}`} title={title}>
             <div className="ap-kpi-icon">
               <Icon size={22} />
             </div>
@@ -238,11 +268,11 @@ export default function AvanceProgramacionView({ periodoId, onShowToast }) {
                 <tr>
                   <th>Programa</th>
                   <th>Código</th>
-                  <th className="ap-num">Generados</th>
-                  <th className="ap-num">Con docente</th>
-                  <th className="ap-num">Horarios sin asignar</th>
-                  <th className="ap-num">Docentes pend. contratación</th>
-                  <th className="ap-num">Excluidos</th>
+                  <th className="ap-num" title="Total de asignaturas programadas (sin excluidas)">Asignaturas generadas</th>
+                  <th className="ap-num" title="Asignaturas que ya tienen docente asignado">Con docente</th>
+                  <th className="ap-num" title="Asignaturas sin docente asignado, pero con docentes asociados disponibles">Por asignar docente</th>
+                  <th className="ap-num" title="Asignaturas sin ningún docente asociado (requieren vinculación o contratación)">Sin docente asociado</th>
+                  <th className="ap-num" title="Asignaturas marcadas como excluidas en el período">Asignaturas excluidas</th>
                 </tr>
               </thead>
               <tbody>
