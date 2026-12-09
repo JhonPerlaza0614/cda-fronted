@@ -14,6 +14,7 @@ import {
   Eye,
   RefreshCw,
   AlertTriangle,
+  AlertCircle,
   Star,
   CheckCircle2,
   XCircle,
@@ -23,9 +24,16 @@ import {
   FileSpreadsheet,
   Info,
   Download,
+  RotateCcw,
   X
 } from 'lucide-react'
-import { getEvaluacionesPorDocente, guardarEvaluacionDocente, importarDocentesCsv } from '../../services/docenteService'
+import {
+  getEvaluacionesPorDocente,
+  guardarEvaluacionDocente,
+  importarDocentesCsv,
+  deshacerImportacionDocentesCsv
+} from '../../services/docenteService'
+import '../asociaciones/AsociacionesDocentesView.css'
 import { listarEscuelas } from '../../services/asociacionesService'
 import { getPeriodos, ESTADOS_PERIODO } from '../../services/periodosService'
 import {
@@ -117,11 +125,13 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
   const [editingDocente, setEditingDocente] = useState(null)
   const [submitting, setSubmitting] = useState(false)
   const [importandoCsv, setImportandoCsv] = useState(false)
+  const [revirtiendoCsv, setRevirtiendoCsv] = useState(false)
   const [isCsvModalOpen, setIsCsvModalOpen] = useState(false)
   const [archivoCsv, setArchivoCsv] = useState(null)
   const [errorCsv, setErrorCsv] = useState('')
   const [resultadoCsv, setResultadoCsv] = useState(null)
   const csvInputRef = React.useRef(null)
+  const abortCsvRef = React.useRef(null)
 
   const abrirModalCsv = () => {
     setArchivoCsv(null)
@@ -131,11 +141,43 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
   }
 
   const cerrarModalCsv = () => {
-    if (importandoCsv) return
+    if (importandoCsv || revirtiendoCsv) return
     setIsCsvModalOpen(false)
     setArchivoCsv(null)
     setErrorCsv('')
     setResultadoCsv(null)
+  }
+
+  const handleCancelarSubidaCsv = () => {
+    abortCsvRef.current?.abort()
+  }
+
+  const handleDeshacerImportacionCsv = async () => {
+    const importacionId = resultadoCsv?.importacion_id
+    if (!importacionId || revirtiendoCsv) return
+    if (!window.confirm('¿Deseas deshacer esta carga? Se eliminarán los docentes creados y se restaurarán los datos previos de los docentes actualizados.')) {
+      return
+    }
+    setRevirtiendoCsv(true)
+    setErrorCsv('')
+    try {
+      const resp = await deshacerImportacionDocentesCsv(importacionId)
+      const eliminados = Number(resp?.eliminados ?? 0)
+      const restaurados = Number(resp?.restaurados ?? 0)
+      setResultadoCsv(null)
+      setArchivoCsv(null)
+      onShowToast?.(
+        `Carga revertida: ${eliminados} docente(s) eliminado(s) y ${restaurados} restaurado(s).`,
+        'info'
+      )
+      await loadAllData()
+    } catch (err) {
+      const msg = err?.message || 'No se pudo deshacer la carga de la plantilla CSV'
+      setErrorCsv(msg)
+      onShowToast?.(msg, 'error')
+    } finally {
+      setRevirtiendoCsv(false)
+    }
   }
 
   const descargarPlantillaCsv = () => {
@@ -156,23 +198,31 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
   }
 
   const handleSubirPlantillaCsv = async () => {
-    if (!archivoCsv) {
-      setErrorCsv('Seleccione un archivo CSV antes de importar.')
+    if (!archivoCsv || importandoCsv) {
+      if (!archivoCsv) setErrorCsv('Seleccione un archivo CSV antes de importar.')
       return
     }
+    const controller = new AbortController()
+    abortCsvRef.current = controller
     setImportandoCsv(true)
     setErrorCsv('')
     try {
-      const res = await importarDocentesCsv(archivoCsv)
+      const res = await importarDocentesCsv(archivoCsv, controller.signal)
       setResultadoCsv(res)
       const msg = `Plantilla importada: ${res.creados} creados, ${res.actualizados} actualizados${res.omitidos ? `, ${res.omitidos} omitidos` : ''}. Usuarios sincronizados.`
       onShowToast?.(msg, res.omitidos > 0 ? 'warning' : 'success')
       await loadAllData()
     } catch (err) {
+      if (err?.name === 'AbortError') {
+        setErrorCsv('Proceso cancelado por el usuario.')
+        onShowToast?.('Carga de plantilla CSV cancelada', 'info')
+        return
+      }
       const msg = err.message || 'No se pudo importar la plantilla CSV'
       setErrorCsv(msg)
       onShowToast?.(msg, 'error')
     } finally {
+      abortCsvRef.current = null
       setImportandoCsv(false)
     }
   }
@@ -2688,27 +2738,20 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
           onMouseDown={cerrarModalCsv}
         >
           <div
-            className="modal-card"
+            className={`modal-card aso-excel-modal${resultadoCsv?.errores?.length > 0 || resultadoCsv?.detalles?.length > 0 ? ' aso-excel-modal-wide' : ''}`}
             role="dialog"
             aria-modal="true"
             onMouseDown={(e) => e.stopPropagation()}
-            style={{
-              maxWidth: '640px',
-              width: '95%',
-              backgroundColor: '#1f2937',
-              border: '1px solid #374151',
-              color: '#f9fafb',
-            }}
           >
-            <div className="modal-header" style={{ borderBottom: '1px solid #374151' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-                <FileSpreadsheet size={22} style={{ color: '#34d399', flexShrink: 0 }} />
+            <div className="modal-header">
+              <div className="modal-title-with-icon">
+                <FileSpreadsheet size={22} style={{ color: '#16a34a' }} />
                 <div>
-                  <h2 style={{ margin: 0, fontSize: '1.05rem', color: '#f9fafb' }}>
+                  <h2 style={{ margin: 0, fontSize: '1.05rem' }}>
                     Subir Plantilla de Docentes (CSV)
                   </h2>
-                  <p style={{ margin: '0.15rem 0 0', fontSize: '0.8rem', color: '#9ca3af', fontWeight: 400 }}>
-                    Crea o actualiza perfiles docentes y sincroniza sus usuarios de acceso automáticamente
+                  <p style={{ margin: '0.15rem 0 0', fontSize: '0.8rem', color: '#64748b', fontWeight: 400 }}>
+                    Carga masiva de docentes y sincronización automática de cuentas de acceso
                   </p>
                 </div>
               </div>
@@ -2716,9 +2759,8 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
                 type="button"
                 className="modal-close-btn"
                 onClick={cerrarModalCsv}
-                disabled={importandoCsv}
+                disabled={importandoCsv || revirtiendoCsv}
                 aria-label="Cerrar modal"
-                style={{ color: '#9ca3af' }}
               >
                 <X size={18} />
               </button>
@@ -2727,107 +2769,58 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
             <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
               {!resultadoCsv && (
                 <>
-                  <div
-                    style={{
-                      backgroundColor: 'rgba(30, 58, 138, 0.28)',
-                      border: '1px solid rgba(59, 130, 246, 0.45)',
-                      borderRadius: '10px',
-                      padding: '0.85rem 1rem',
-                      fontSize: '0.82rem',
-                      color: '#e2e8f0',
-                    }}
-                  >
-                    <div style={{ fontWeight: 600, marginBottom: '0.45rem', color: '#93c5fd', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                  <div className="aso-excel-info-box">
+                    <div style={{ fontWeight: 600, marginBottom: '0.4rem', color: '#1e3a8a', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                       <Info size={15} />
                       <span>Encabezados requeridos en el archivo CSV (.csv):</span>
                     </div>
 
-                    <div style={{ marginBottom: '0.5rem' }}>
-                      <div style={{ fontSize: '0.74rem', color: '#cbd5e1', marginBottom: '0.3rem', fontWeight: 600 }}>
-                        Obligatorias:
-                      </div>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
-                        {['nombres', 'apellidos', 'numero_documento', 'correo_institucional'].map(col => (
-                          <span
-                            key={col}
-                            style={{
-                              backgroundColor: 'rgba(16, 185, 129, 0.18)',
-                              border: '1px solid rgba(16, 185, 129, 0.45)',
-                              color: '#a7f3d0',
-                              padding: '0.18rem 0.5rem',
-                              borderRadius: '999px',
-                              fontSize: '0.75rem',
-                              fontFamily: 'monospace',
-                            }}
-                          >
-                            {col}
-                          </span>
-                        ))}
-                      </div>
+                    <div style={{ fontSize: '0.74rem', fontWeight: 600, color: '#1e40af', marginBottom: '0.25rem' }}>
+                      Columnas obligatorias:
+                    </div>
+                    <div className="aso-excel-columns-pill-list">
+                      <span>nombres</span>
+                      <span>apellidos</span>
+                      <span>numero_documento</span>
+                      <span>correo_institucional</span>
                     </div>
 
-                    <div style={{ marginBottom: '0.55rem' }}>
-                      <div style={{ fontSize: '0.74rem', color: '#cbd5e1', marginBottom: '0.3rem', fontWeight: 600 }}>
-                        Opcionales:
-                      </div>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
-                        {['tipo_documento', 'tipo_docente', 'categoria', 'telefono', 'celular', 'direccion'].map(col => (
-                          <span
-                            key={col}
-                            style={{
-                              backgroundColor: 'rgba(148, 163, 184, 0.14)',
-                              border: '1px solid rgba(148, 163, 184, 0.35)',
-                              color: '#cbd5e1',
-                              padding: '0.18rem 0.5rem',
-                              borderRadius: '999px',
-                              fontSize: '0.75rem',
-                              fontFamily: 'monospace',
-                            }}
-                          >
-                            {col}
-                          </span>
-                        ))}
-                      </div>
+                    <div style={{ fontSize: '0.74rem', fontWeight: 600, color: '#1e40af', marginBottom: '0.25rem' }}>
+                      Columnas opcionales:
+                    </div>
+                    <div className="aso-excel-columns-pill-list">
+                      <span>tipo_documento</span>
+                      <span>tipo_docente</span>
+                      <span>categoria</span>
+                      <span>telefono</span>
+                      <span>celular</span>
+                      <span>direccion</span>
                     </div>
 
-                    <ul style={{ margin: '0.35rem 0 0.65rem', paddingLeft: '1.15rem', display: 'flex', flexDirection: 'column', gap: '0.28rem', color: '#cbd5e1', fontSize: '0.78rem' }}>
+                    <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#1e3a8a', marginBottom: '0.25rem' }}>
+                      Notas importantes:
+                    </div>
+                    <ul className="aso-excel-rules-list">
                       <li>Separador admitido: coma (<code>,</code>) o punto y coma (<code>;</code>) en codificación UTF-8.</li>
                       <li>Si el docente ya existe (por <strong>documento</strong> o <strong>correo</strong>), se actualizan sus datos; si es nuevo, se crea junto con su usuario.</li>
-                      <li><code>tipo_documento</code>: <code>CC</code> (por defecto), <code>CE</code>, <code>TI</code>, <code>PAS</code> · <code>tipo_docente</code>: <code>Nombrado</code>, <code>Ocasional</code>, <code>Cátedra</code> · <code>categoria</code>: <code>Auxiliar</code>, <code>Asistente</code>, <code>Asociado</code>, <code>Titular</code>.</li>
+                      <li>Valores admitidos: <code>tipo_documento</code> (<code>CC</code>, <code>CE</code>, <code>TI</code>, <code>PAS</code>), <code>tipo_docente</code> (<code>Nombrado</code>, <code>Ocasional</code>, <code>Cátedra</code>), <code>categoria</code> (<code>Auxiliar</code>, <code>Asistente</code>, <code>Asociado</code>, <code>Titular</code>).</li>
+                      <li>Podrás revisar el detalle de todos los registros cargados y <strong>deshacer la carga</strong> si encuentras algún error.</li>
                     </ul>
 
-                    <button
-                      type="button"
-                      className="btn-secondary"
-                      onClick={descargarPlantillaCsv}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '0.4rem',
-                        fontSize: '0.78rem',
-                        padding: '0.35rem 0.7rem',
-                        backgroundColor: '#1e293b',
-                        border: '1px solid #475569',
-                        color: '#93c5fd',
-                      }}
-                    >
-                      <Download size={14} />
-                      <span>Descargar plantilla de ejemplo (.csv)</span>
-                    </button>
+                    <div style={{ marginTop: '0.65rem' }}>
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        onClick={descargarPlantillaCsv}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.78rem', padding: '0.35rem 0.7rem' }}
+                      >
+                        <Download size={14} />
+                        <span>Descargar plantilla de ejemplo (.csv)</span>
+                      </button>
+                    </div>
                   </div>
 
-                  <div
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      gap: '0.6rem',
-                      padding: '1.2rem',
-                      borderRadius: '10px',
-                      border: `2px dashed ${archivoCsv ? '#10b981' : '#4b5563'}`,
-                      backgroundColor: '#111827',
-                    }}
-                  >
+                  <div className="aso-excel-dropzone">
                     <input
                       ref={csvInputRef}
                       type="file"
@@ -2841,16 +2834,16 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
                         setResultadoCsv(null)
                       }}
                     />
-                    <FileSpreadsheet size={28} style={{ color: archivoCsv ? '#34d399' : '#9ca3af' }} />
+                    <FileSpreadsheet size={28} style={{ color: archivoCsv ? '#16a34a' : '#64748b' }} />
                     {archivoCsv ? (
                       <div style={{ textAlign: 'center' }}>
-                        <div style={{ fontWeight: 600, color: '#f9fafb', fontSize: '0.9rem' }}>{archivoCsv.name}</div>
-                        <div style={{ fontSize: '0.78rem', color: '#9ca3af', marginTop: '0.15rem' }}>
+                        <div style={{ fontWeight: 600, color: '#0f172a', fontSize: '0.9rem' }}>{archivoCsv.name}</div>
+                        <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: '0.15rem' }}>
                           {(archivoCsv.size / 1024).toFixed(1)} KB
                         </div>
                       </div>
                     ) : (
-                      <div style={{ textAlign: 'center', color: '#9ca3af', fontSize: '0.86rem' }}>
+                      <div style={{ textAlign: 'center', color: '#475569', fontSize: '0.88rem' }}>
                         Seleccione el archivo CSV con la plantilla de docentes
                       </div>
                     )}
@@ -2859,14 +2852,6 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
                       className="btn-secondary"
                       onClick={() => csvInputRef.current?.click()}
                       disabled={importandoCsv}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '0.4rem',
-                        backgroundColor: '#374151',
-                        border: '1px solid #4b5563',
-                        color: '#f9fafb',
-                      }}
                     >
                       <Upload size={14} />
                       <span>{archivoCsv ? 'Cambiar archivo' : 'Seleccionar archivo CSV'}</span>
@@ -2876,92 +2861,157 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
               )}
 
               {errorCsv && (
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.5rem',
-                    padding: '0.65rem 0.85rem',
-                    borderRadius: '8px',
-                    backgroundColor: 'rgba(220, 38, 38, 0.18)',
-                    border: '1px solid rgba(239, 68, 68, 0.45)',
-                    color: '#fca5a5',
-                    fontSize: '0.83rem',
-                  }}
-                >
-                  <AlertTriangle size={16} style={{ flexShrink: 0 }} />
+                <div className="aso-excel-error">
+                  <AlertCircle size={16} style={{ flexShrink: 0 }} />
                   <span>{errorCsv}</span>
                 </div>
               )}
 
               {resultadoCsv && (
-                <div
-                  style={{
-                    backgroundColor: '#111827',
-                    border: '1px solid #374151',
-                    borderRadius: '10px',
-                    padding: '1rem',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '0.75rem',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#34d399', fontWeight: 600 }}>
-                    <CheckCircle2 size={18} />
-                    <span>Importación finalizada</span>
+                <div className="aso-excel-result">
+                  <div className="aso-excel-result-header">
+                    <CheckCircle2 size={18} style={{ color: '#16a34a' }} />
+                    <span>
+                      Importación completada (<strong>{resultadoCsv.total_procesados ?? 0}</strong> filas procesadas)
+                    </span>
                   </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.5rem', textAlign: 'center' }}>
-                    <div style={{ backgroundColor: 'rgba(16, 185, 129, 0.14)', borderRadius: '8px', padding: '0.6rem' }}>
-                      <div style={{ fontSize: '1.2rem', fontWeight: 700, color: '#34d399' }}>{resultadoCsv.creados ?? 0}</div>
-                      <div style={{ fontSize: '0.74rem', color: '#cbd5e1' }}>Creados</div>
+                  <div className="aso-excel-stats">
+                    <div className="aso-excel-stat">
+                      <span>Filas leídas</span>
+                      <strong>{resultadoCsv.total_procesados ?? 0}</strong>
                     </div>
-                    <div style={{ backgroundColor: 'rgba(59, 130, 246, 0.14)', borderRadius: '8px', padding: '0.6rem' }}>
-                      <div style={{ fontSize: '1.2rem', fontWeight: 700, color: '#60a5fa' }}>{resultadoCsv.actualizados ?? 0}</div>
-                      <div style={{ fontSize: '0.74rem', color: '#cbd5e1' }}>Actualizados</div>
+                    <div className="aso-excel-stat">
+                      <span>Creados</span>
+                      <strong>{resultadoCsv.creados ?? 0}</strong>
                     </div>
-                    <div style={{ backgroundColor: 'rgba(245, 158, 11, 0.14)', borderRadius: '8px', padding: '0.6rem' }}>
-                      <div style={{ fontSize: '1.2rem', fontWeight: 700, color: '#fbbf24' }}>{resultadoCsv.omitidos ?? 0}</div>
-                      <div style={{ fontSize: '0.74rem', color: '#cbd5e1' }}>Omitidos</div>
+                    <div className="aso-excel-stat">
+                      <span>Actualizados</span>
+                      <strong>{resultadoCsv.actualizados ?? 0}</strong>
+                    </div>
+                    <div className="aso-excel-stat">
+                      <span>Omitidos</span>
+                      <strong>{resultadoCsv.omitidos ?? 0}</strong>
                     </div>
                   </div>
-                  {Array.isArray(resultadoCsv.errores) && resultadoCsv.errores.length > 0 && (
-                    <div style={{ maxHeight: '140px', overflowY: 'auto', fontSize: '0.78rem', color: '#fca5a5', borderTop: '1px solid #374151', paddingTop: '0.5rem' }}>
-                      <div style={{ fontWeight: 600, marginBottom: '0.25rem' }}>Observaciones por fila:</div>
-                      <ul style={{ margin: 0, paddingLeft: '1.1rem' }}>
-                        {resultadoCsv.errores.map((e, idx) => <li key={idx}>{e}</li>)}
-                      </ul>
-                    </div>
-                  )}
+
+                  <div className={resultadoCsv.errores?.length > 0 ? 'aso-excel-result-split' : undefined}>
+                    {resultadoCsv.errores?.length > 0 && (
+                      <div className="aso-excel-warnings">
+                        <strong>Observaciones ({resultadoCsv.errores.length}):</strong>
+                        <ul>
+                          {resultadoCsv.errores.map((errMsg, idx) => (
+                            <li key={idx}>{errMsg}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    {resultadoCsv.detalles?.length > 0 && (
+                      <div className="aso-excel-table-wrap">
+                        <table className="aso-excel-table">
+                          <thead>
+                            <tr>
+                              <th>Identificación</th>
+                              <th>Docente</th>
+                              <th>Correo institucional</th>
+                              <th>Vinculación</th>
+                              <th style={{ textAlign: 'center' }}>Estado</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {resultadoCsv.detalles.map((d, idx) => (
+                              <tr key={`${d.numero_documento}-${d.fila}-${idx}`}>
+                                <td>{d.numero_documento}</td>
+                                <td>{d.nombre_completo}</td>
+                                <td>{d.correo_institucional}</td>
+                                <td>{[d.tipo_docente, d.categoria].filter(Boolean).join(' · ') || '—'}</td>
+                                <td style={{ textAlign: 'center' }}>
+                                  <span
+                                    className={`aso-excel-grade-pill ${d.accion === 'CREADO' ? 'evaluado' : 'no-evaluado'}`}
+                                    style={d.accion === 'ACTUALIZADO' ? { background: '#dbeafe', color: '#1d4ed8' } : undefined}
+                                  >
+                                    {d.accion === 'CREADO' ? 'Creado' : 'Actualizado'}
+                                  </span>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
             </div>
 
-            <div className="modal-footer" style={{ borderTop: '1px solid #374151', backgroundColor: '#1f2937' }}>
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={cerrarModalCsv}
-                disabled={importandoCsv}
-                style={{ backgroundColor: '#374151', border: '1px solid #4b5563', color: '#e5e7eb' }}
-              >
-                {resultadoCsv ? 'Cerrar' : 'Cancelar'}
-              </button>
+            <div className="modal-footer">
+              {importandoCsv ? (
+                <button
+                  type="button"
+                  className="btn-danger"
+                  onClick={handleCancelarSubidaCsv}
+                >
+                  <X size={14} />
+                  <span>Cancelar proceso</span>
+                </button>
+              ) : resultadoCsv ? (
+                <>
+                  {resultadoCsv.importacion_id && (
+                    <button
+                      type="button"
+                      className="btn-danger"
+                      onClick={handleDeshacerImportacionCsv}
+                      disabled={revirtiendoCsv}
+                    >
+                      {revirtiendoCsv ? (
+                        <>
+                          <RefreshCw size={14} className="spin" />
+                          <span>Revirtiendo...</span>
+                        </>
+                      ) : (
+                        <>
+                          <RotateCcw size={14} />
+                          <span>Deshacer carga</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={cerrarModalCsv}
+                    disabled={revirtiendoCsv}
+                  >
+                    Cerrar
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={cerrarModalCsv}
+                >
+                  Cancelar
+                </button>
+              )}
               {!resultadoCsv && (
                 <button
                   type="button"
-                  className="btn-primary"
+                  className="btn-primary aso-btn-subir-excel"
                   onClick={handleSubirPlantillaCsv}
-                  disabled={importandoCsv || !archivoCsv}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '0.4rem',
-                    backgroundColor: '#059669',
-                    border: '1px solid #10b981',
-                  }}
+                  disabled={!archivoCsv || importandoCsv}
                 >
-                  {importandoCsv ? <RefreshCw size={15} className="spin" /> : <Upload size={15} />}
-                  <span>{importandoCsv ? 'Importando...' : 'Importar plantilla'}</span>
+                  {importandoCsv ? (
+                    <>
+                      <RefreshCw size={14} className="spin" />
+                      <span>Procesando CSV...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Upload size={14} />
+                      <span>Importar plantilla</span>
+                    </>
+                  )}
                 </button>
               )}
             </div>
