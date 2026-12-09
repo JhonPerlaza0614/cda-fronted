@@ -253,11 +253,30 @@ export const revocarAccesoExtraordinario = (docenteId) =>
     request(`/admin/docentes/${docenteId}/acceso-extraordinario`, { method: 'DELETE' })
 
 // POST /api/docentes/importar-csv (solo admin): carga masiva de plantilla docente + creación de usuarios
-export async function importarDocentesCsv(file) {
+export async function importarDocentesCsv(file, signal) {
     const form = new FormData()
     form.append('file', file)
-    const res = await rawFetch('/docentes/importar-csv', { method: 'POST', body: form })
+    let res
+    try {
+        res = await fetch(`${BACKEND_URL}/docentes/importar-csv`, {
+            method: 'POST',
+            headers: authHeaders(),
+            body: form,
+            signal,
+        })
+    } catch (err) {
+        if (err?.name === 'AbortError') {
+            throw err
+        }
+        throw new ApiError('No se pudo conectar con el servidor', 0, null)
+    }
     if (!res.ok) throw await errorDe(res)
     return res.json()
 }
+
+// DELETE /api/docentes/importar-csv/{importacionId} (solo admin): revierte una carga CSV reciente
+export const deshacerImportacionDocentesCsv = (importacionId) =>
+    request(`/docentes/importar-csv/${encodeURIComponent(importacionId)}`, {
+        method: 'DELETE',
+    })
 
