@@ -268,7 +268,7 @@ export default function MiPerfilView({ user, onShowToast, onboardingDocente = fa
                             Primero terminemos de configurar tu perfil
                         </h3>
                         <p style={{ margin: 0, fontSize: '0.88rem', color: '#1e40af' }}>
-                            Por favor completa tu <strong>celular</strong>, <strong>dirección</strong>, las <strong>escuelas</strong> a las que perteneces y tu <strong>correo personal</strong> para continuar.
+                            Por favor completa tu <strong>celular</strong> y las <strong>escuelas (unidades académicas)</strong> a las que perteneces para continuar. También puedes agregar opcionalmente tu dirección y correo personal.
                         </p>
                     </div>
                     {onFinishOnboarding && (

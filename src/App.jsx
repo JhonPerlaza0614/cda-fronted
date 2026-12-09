@@ -147,9 +147,12 @@ export default function App({ user, onLogout }) {
     loadData()
   }, [loadData])
 
-  // Si ingresa un docente con perfil incompleto, lo guiamos a terminar de configurarlo
+  // Si ingresa un docente con perfil incompleto (sin celular o sin escuelas), lo guiamos a completarlo
   useEffect(() => {
-    if (!isDocente) return
+    if (!isDocente) {
+      setOnboardingDocente(false)
+      return
+    }
     let cancelled = false
     getMiPerfil()
       .then((perfil) => {
@@ -157,12 +160,12 @@ export default function App({ user, onLogout }) {
         const faltanEscuelas = !Array.isArray(perfil.escuelas) || perfil.escuelas.length === 0
         const incompleto =
           !String(perfil.celular || '').trim() ||
-          !String(perfil.direccion || '').trim() ||
-          !String(perfil.correo_personal || '').trim() ||
           faltanEscuelas
         if (incompleto) {
           setOnboardingDocente(true)
           setActiveTab('mi-perfil')
+        } else {
+          setOnboardingDocente(false)
         }
       })
       .catch(() => {})

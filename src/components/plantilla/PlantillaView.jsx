@@ -19,7 +19,11 @@ import {
   XCircle,
   ChevronDown,
   CalendarPlus,
-  Upload
+  Upload,
+  FileSpreadsheet,
+  Info,
+  Download,
+  X
 } from 'lucide-react'
 import { getEvaluacionesPorDocente, guardarEvaluacionDocente, importarDocentesCsv } from '../../services/docenteService'
 import { listarEscuelas } from '../../services/asociacionesService'
@@ -39,6 +43,7 @@ import {
 
 import AccesoExtraordinario from '../accesoExtraordinario/AccesoExtraordinario'
 import { getCargaPorPeriodo } from '../../services/docenteService'
+import { consultarDisponibilidadesPorPeriodo } from '../../services/DisponibilidadService'
 import CargaDocente, { CargaBarra } from '../cargaDocente/CargaDocente'
 
 /**
@@ -91,6 +96,8 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
   const [periodoId, setPeriodoId] = useState('')
   const [cargaPorDocente, setCargaPorDocente] = useState({}) // docente_id -> resumen
   const [limiteCarga, setLimiteCarga] = useState(20)
+  const [disponibilidadesPorDocente, setDisponibilidadesPorDocente] = useState({})
+  const [dispCargada, setDispCargada] = useState(false)
 
   // --- Filtros y Navegación ---
   const [activeSubTab, setActiveSubTab] = useState('docentes') // 'docentes' | 'coordinadores'
@@ -110,7 +117,65 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
   const [editingDocente, setEditingDocente] = useState(null)
   const [submitting, setSubmitting] = useState(false)
   const [importandoCsv, setImportandoCsv] = useState(false)
+  const [isCsvModalOpen, setIsCsvModalOpen] = useState(false)
+  const [archivoCsv, setArchivoCsv] = useState(null)
+  const [errorCsv, setErrorCsv] = useState('')
+  const [resultadoCsv, setResultadoCsv] = useState(null)
   const csvInputRef = React.useRef(null)
+
+  const abrirModalCsv = () => {
+    setArchivoCsv(null)
+    setErrorCsv('')
+    setResultadoCsv(null)
+    setIsCsvModalOpen(true)
+  }
+
+  const cerrarModalCsv = () => {
+    if (importandoCsv) return
+    setIsCsvModalOpen(false)
+    setArchivoCsv(null)
+    setErrorCsv('')
+    setResultadoCsv(null)
+  }
+
+  const descargarPlantillaCsv = () => {
+    const contenido = [
+      'nombres,apellidos,tipo_documento,numero_documento,correo_institucional,tipo_docente,categoria,telefono,celular,direccion',
+      'María Fernanda,Gómez Pérez,CC,1112345678,maria.gomez@correounivalle.edu.co,Nombrado,Asociado,6022750000,3101234567,Calle 10 # 5-20 Palmira',
+      'Carlos Andrés,Ríos López,CC,1119876543,carlos.rios@correounivalle.edu.co,Cátedra,Auxiliar,,3159876543,'
+    ].join('\n')
+    const blob = new Blob(['\uFEFF' + contenido], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'plantilla_docentes_ejemplo.csv'
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    URL.revokeObjectURL(url)
+  }
+
+  const handleSubirPlantillaCsv = async () => {
+    if (!archivoCsv) {
+      setErrorCsv('Seleccione un archivo CSV antes de importar.')
+      return
+    }
+    setImportandoCsv(true)
+    setErrorCsv('')
+    try {
+      const res = await importarDocentesCsv(archivoCsv)
+      setResultadoCsv(res)
+      const msg = `Plantilla importada: ${res.creados} creados, ${res.actualizados} actualizados${res.omitidos ? `, ${res.omitidos} omitidos` : ''}. Usuarios sincronizados.`
+      onShowToast?.(msg, res.omitidos > 0 ? 'warning' : 'success')
+      await loadAllData()
+    } catch (err) {
+      const msg = err.message || 'No se pudo importar la plantilla CSV'
+      setErrorCsv(msg)
+      onShowToast?.(msg, 'error')
+    } finally {
+      setImportandoCsv(false)
+    }
+  }
   const [openActionsId, setOpenActionsId] = useState(null)
   const [evaluationProfile, setEvaluationProfile] = useState(null)
   const [evaluationPeriod, setEvaluationPeriod] = useState(null)
@@ -200,9 +265,12 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
   useEffect(() => {
     if (!periodoId) {
       setCargaPorDocente({})
+      setDisponibilidadesPorDocente({})
+      setDispCargada(false)
       return undefined
     }
     let cancelado = false
+    setDispCargada(false)
     getCargaPorPeriodo(periodoId)
       .then(filas => {
         if (cancelado) return
@@ -214,6 +282,20 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
       .catch(err => {
         if (!cancelado && onShowToast) onShowToast('No se pudo cargar la carga horaria: ' + err.message, 'error')
       })
+
+    consultarDisponibilidadesPorPeriodo(periodoId)
+      .then(mapaDisp => {
+        if (cancelado) return
+        setDisponibilidadesPorDocente(mapaDisp && typeof mapaDisp === 'object' ? mapaDisp : {})
+        setDispCargada(true)
+      })
+      .catch(() => {
+        if (!cancelado) {
+          setDisponibilidadesPorDocente({})
+          setDispCargada(false)
+        }
+      })
+
     return () => { cancelado = true }
   }, [periodoId, onShowToast])
 
@@ -682,34 +764,11 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
             <span>Actualizar</span>
           </button>
 
-          <input
-            ref={csvInputRef}
-            type="file"
-            accept=".csv,text/csv"
-            style={{ display: 'none' }}
-            onChange={async (e) => {
-              const file = e.target.files?.[0]
-              e.target.value = ''
-              if (!file) return
-              setImportandoCsv(true)
-              try {
-                const res = await importarDocentesCsv(file)
-                const msg = `Plantilla importada: ${res.creados} creados, ${res.actualizados} actualizados${res.omitidos ? `, ${res.omitidos} omitidos` : ''}. Usuarios sincronizados.`
-                onShowToast?.(msg, res.omitidos > 0 ? 'warning' : 'success')
-                await loadAllData()
-              } catch (err) {
-                onShowToast?.(err.message || 'No se pudo importar la plantilla CSV', 'error')
-              } finally {
-                setImportandoCsv(false)
-              }
-            }}
-          />
-
           <button
             type="button"
             className="btn-secondary"
             disabled={importandoCsv}
-            onClick={() => csvInputRef.current?.click()}
+            onClick={abrirModalCsv}
             title="Subir archivo CSV de docentes para crear perfiles y usuarios automáticamente"
             style={{
               display: 'flex',
@@ -1395,13 +1454,15 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
                       const periodoActualEsVigente = periodos.some(
                         p => String(p.id) === String(periodoId) && (p.vigente || p.estado === ESTADOS_PERIODO.VIGENTE)
                       )
+                      const franjasDoc = disponibilidadesPorDocente[profile.rawId]
+                      const tieneDisponibilidad = Array.isArray(franjasDoc) && franjasDoc.length > 0
                       return (
                         <>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
                             <span style={{ color: '#9ca3af', flexShrink: 0 }}>Carga:</span>
                             <CargaBarra total={totalHoras} limite={limiteDoc} />
                           </div>
-                          {periodoActualEsVigente && totalHoras === 0 && (
+                          {periodoActualEsVigente && dispCargada && !tieneDisponibilidad && (
                             <div
                               style={{
                                 display: 'inline-flex',
@@ -1418,7 +1479,7 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
                               }}
                             >
                               <AlertTriangle size={13} style={{ flexShrink: 0 }} />
-                              <span>Falta asignar horas para este período</span>
+                              <span>Falta registrar disponibilidad para este período</span>
                             </div>
                           )}
                         </>
@@ -2619,6 +2680,295 @@ export default function PlantillaView({ programas = [], onShowToast, onRegistrar
           </div>
         </div>
       )}
+      {/* Modal: Subir Plantilla de Docentes (CSV) con guía de formato */}
+      {isCsvModalOpen && (
+        <div
+          className="modal-backdrop"
+          style={{ backgroundColor: 'rgba(0,0,0,0.65)' }}
+          onMouseDown={cerrarModalCsv}
+        >
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            onMouseDown={(e) => e.stopPropagation()}
+            style={{
+              maxWidth: '640px',
+              width: '95%',
+              backgroundColor: '#1f2937',
+              border: '1px solid #374151',
+              color: '#f9fafb',
+            }}
+          >
+            <div className="modal-header" style={{ borderBottom: '1px solid #374151' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                <FileSpreadsheet size={22} style={{ color: '#34d399', flexShrink: 0 }} />
+                <div>
+                  <h2 style={{ margin: 0, fontSize: '1.05rem', color: '#f9fafb' }}>
+                    Subir Plantilla de Docentes (CSV)
+                  </h2>
+                  <p style={{ margin: '0.15rem 0 0', fontSize: '0.8rem', color: '#9ca3af', fontWeight: 400 }}>
+                    Crea o actualiza perfiles docentes y sincroniza sus usuarios de acceso automáticamente
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="modal-close-btn"
+                onClick={cerrarModalCsv}
+                disabled={importandoCsv}
+                aria-label="Cerrar modal"
+                style={{ color: '#9ca3af' }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              {!resultadoCsv && (
+                <>
+                  <div
+                    style={{
+                      backgroundColor: 'rgba(30, 58, 138, 0.28)',
+                      border: '1px solid rgba(59, 130, 246, 0.45)',
+                      borderRadius: '10px',
+                      padding: '0.85rem 1rem',
+                      fontSize: '0.82rem',
+                      color: '#e2e8f0',
+                    }}
+                  >
+                    <div style={{ fontWeight: 600, marginBottom: '0.45rem', color: '#93c5fd', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                      <Info size={15} />
+                      <span>Encabezados requeridos en el archivo CSV (.csv):</span>
+                    </div>
+
+                    <div style={{ marginBottom: '0.5rem' }}>
+                      <div style={{ fontSize: '0.74rem', color: '#cbd5e1', marginBottom: '0.3rem', fontWeight: 600 }}>
+                        Obligatorias:
+                      </div>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
+                        {['nombres', 'apellidos', 'numero_documento', 'correo_institucional'].map(col => (
+                          <span
+                            key={col}
+                            style={{
+                              backgroundColor: 'rgba(16, 185, 129, 0.18)',
+                              border: '1px solid rgba(16, 185, 129, 0.45)',
+                              color: '#a7f3d0',
+                              padding: '0.18rem 0.5rem',
+                              borderRadius: '999px',
+                              fontSize: '0.75rem',
+                              fontFamily: 'monospace',
+                            }}
+                          >
+                            {col}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div style={{ marginBottom: '0.55rem' }}>
+                      <div style={{ fontSize: '0.74rem', color: '#cbd5e1', marginBottom: '0.3rem', fontWeight: 600 }}>
+                        Opcionales:
+                      </div>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
+                        {['tipo_documento', 'tipo_docente', 'categoria', 'telefono', 'celular', 'direccion'].map(col => (
+                          <span
+                            key={col}
+                            style={{
+                              backgroundColor: 'rgba(148, 163, 184, 0.14)',
+                              border: '1px solid rgba(148, 163, 184, 0.35)',
+                              color: '#cbd5e1',
+                              padding: '0.18rem 0.5rem',
+                              borderRadius: '999px',
+                              fontSize: '0.75rem',
+                              fontFamily: 'monospace',
+                            }}
+                          >
+                            {col}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+
+                    <ul style={{ margin: '0.35rem 0 0.65rem', paddingLeft: '1.15rem', display: 'flex', flexDirection: 'column', gap: '0.28rem', color: '#cbd5e1', fontSize: '0.78rem' }}>
+                      <li>Separador admitido: coma (<code>,</code>) o punto y coma (<code>;</code>) en codificación UTF-8.</li>
+                      <li>Si el docente ya existe (por <strong>documento</strong> o <strong>correo</strong>), se actualizan sus datos; si es nuevo, se crea junto con su usuario.</li>
+                      <li><code>tipo_documento</code>: <code>CC</code> (por defecto), <code>CE</code>, <code>TI</code>, <code>PAS</code> · <code>tipo_docente</code>: <code>Nombrado</code>, <code>Ocasional</code>, <code>Cátedra</code> · <code>categoria</code>: <code>Auxiliar</code>, <code>Asistente</code>, <code>Asociado</code>, <code>Titular</code>.</li>
+                    </ul>
+
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={descargarPlantillaCsv}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.4rem',
+                        fontSize: '0.78rem',
+                        padding: '0.35rem 0.7rem',
+                        backgroundColor: '#1e293b',
+                        border: '1px solid #475569',
+                        color: '#93c5fd',
+                      }}
+                    >
+                      <Download size={14} />
+                      <span>Descargar plantilla de ejemplo (.csv)</span>
+                    </button>
+                  </div>
+
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      gap: '0.6rem',
+                      padding: '1.2rem',
+                      borderRadius: '10px',
+                      border: `2px dashed ${archivoCsv ? '#10b981' : '#4b5563'}`,
+                      backgroundColor: '#111827',
+                    }}
+                  >
+                    <input
+                      ref={csvInputRef}
+                      type="file"
+                      accept=".csv,text/csv"
+                      style={{ display: 'none' }}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0] || null
+                        e.target.value = ''
+                        setArchivoCsv(f)
+                        setErrorCsv('')
+                        setResultadoCsv(null)
+                      }}
+                    />
+                    <FileSpreadsheet size={28} style={{ color: archivoCsv ? '#34d399' : '#9ca3af' }} />
+                    {archivoCsv ? (
+                      <div style={{ textAlign: 'center' }}>
+                        <div style={{ fontWeight: 600, color: '#f9fafb', fontSize: '0.9rem' }}>{archivoCsv.name}</div>
+                        <div style={{ fontSize: '0.78rem', color: '#9ca3af', marginTop: '0.15rem' }}>
+                          {(archivoCsv.size / 1024).toFixed(1)} KB
+                        </div>
+                      </div>
+                    ) : (
+                      <div style={{ textAlign: 'center', color: '#9ca3af', fontSize: '0.86rem' }}>
+                        Seleccione el archivo CSV con la plantilla de docentes
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => csvInputRef.current?.click()}
+                      disabled={importandoCsv}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.4rem',
+                        backgroundColor: '#374151',
+                        border: '1px solid #4b5563',
+                        color: '#f9fafb',
+                      }}
+                    >
+                      <Upload size={14} />
+                      <span>{archivoCsv ? 'Cambiar archivo' : 'Seleccionar archivo CSV'}</span>
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {errorCsv && (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.5rem',
+                    padding: '0.65rem 0.85rem',
+                    borderRadius: '8px',
+                    backgroundColor: 'rgba(220, 38, 38, 0.18)',
+                    border: '1px solid rgba(239, 68, 68, 0.45)',
+                    color: '#fca5a5',
+                    fontSize: '0.83rem',
+                  }}
+                >
+                  <AlertTriangle size={16} style={{ flexShrink: 0 }} />
+                  <span>{errorCsv}</span>
+                </div>
+              )}
+
+              {resultadoCsv && (
+                <div
+                  style={{
+                    backgroundColor: '#111827',
+                    border: '1px solid #374151',
+                    borderRadius: '10px',
+                    padding: '1rem',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '0.75rem',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#34d399', fontWeight: 600 }}>
+                    <CheckCircle2 size={18} />
+                    <span>Importación finalizada</span>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.5rem', textAlign: 'center' }}>
+                    <div style={{ backgroundColor: 'rgba(16, 185, 129, 0.14)', borderRadius: '8px', padding: '0.6rem' }}>
+                      <div style={{ fontSize: '1.2rem', fontWeight: 700, color: '#34d399' }}>{resultadoCsv.creados ?? 0}</div>
+                      <div style={{ fontSize: '0.74rem', color: '#cbd5e1' }}>Creados</div>
+                    </div>
+                    <div style={{ backgroundColor: 'rgba(59, 130, 246, 0.14)', borderRadius: '8px', padding: '0.6rem' }}>
+                      <div style={{ fontSize: '1.2rem', fontWeight: 700, color: '#60a5fa' }}>{resultadoCsv.actualizados ?? 0}</div>
+                      <div style={{ fontSize: '0.74rem', color: '#cbd5e1' }}>Actualizados</div>
+                    </div>
+                    <div style={{ backgroundColor: 'rgba(245, 158, 11, 0.14)', borderRadius: '8px', padding: '0.6rem' }}>
+                      <div style={{ fontSize: '1.2rem', fontWeight: 700, color: '#fbbf24' }}>{resultadoCsv.omitidos ?? 0}</div>
+                      <div style={{ fontSize: '0.74rem', color: '#cbd5e1' }}>Omitidos</div>
+                    </div>
+                  </div>
+                  {Array.isArray(resultadoCsv.errores) && resultadoCsv.errores.length > 0 && (
+                    <div style={{ maxHeight: '140px', overflowY: 'auto', fontSize: '0.78rem', color: '#fca5a5', borderTop: '1px solid #374151', paddingTop: '0.5rem' }}>
+                      <div style={{ fontWeight: 600, marginBottom: '0.25rem' }}>Observaciones por fila:</div>
+                      <ul style={{ margin: 0, paddingLeft: '1.1rem' }}>
+                        {resultadoCsv.errores.map((e, idx) => <li key={idx}>{e}</li>)}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="modal-footer" style={{ borderTop: '1px solid #374151', backgroundColor: '#1f2937' }}>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={cerrarModalCsv}
+                disabled={importandoCsv}
+                style={{ backgroundColor: '#374151', border: '1px solid #4b5563', color: '#e5e7eb' }}
+              >
+                {resultadoCsv ? 'Cerrar' : 'Cancelar'}
+              </button>
+              {!resultadoCsv && (
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={handleSubirPlantillaCsv}
+                  disabled={importandoCsv || !archivoCsv}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.4rem',
+                    backgroundColor: '#059669',
+                    border: '1px solid #10b981',
+                  }}
+                >
+                  {importandoCsv ? <RefreshCw size={15} className="spin" /> : <Upload size={15} />}
+                  <span>{importandoCsv ? 'Importando...' : 'Importar plantilla'}</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
     </div>
   )
 }
