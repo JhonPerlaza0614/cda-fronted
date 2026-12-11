@@ -168,7 +168,7 @@ export default function App({ user, onLogout }) {
           setOnboardingDocente(false)
         }
       })
-      .catch(() => {})
+      .catch(() => { })
     return () => { cancelled = true }
   }, [isDocente, user?.email])
 
@@ -403,7 +403,7 @@ export default function App({ user, onLogout }) {
         <div className="app-footer-inner">
           <div className="app-footer-brand">
             <img
-              src="/univalle-logo.svg"
+              src="${import.meta.env.BASE_URL}univalle-logo.svg"
               alt="Universidad del Valle"
               className="app-footer-logo"
             />

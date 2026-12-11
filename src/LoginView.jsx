@@ -107,7 +107,7 @@ export default function LoginView({ onContinue, loading = false, error = null })
         <div className="login-heading">
           <div className="login-logo-wrap">
             <img
-              src="/univalle-palmira.svg"
+              src={`${import.meta.env.BASE_URL}univalle-palmira.svg`}
               alt="Universidad del Valle — Sede Palmira"
               className="login-univalle-logo"
             />
