@@ -403,7 +403,7 @@ export default function App({ user, onLogout }) {
         <div className="app-footer-inner">
           <div className="app-footer-brand">
             <img
-              src="${import.meta.env.BASE_URL}univalle-logo.svg"
+              src={`${import.meta.env.BASE_URL}univalle-logo.svg`}
               alt="Universidad del Valle"
               className="app-footer-logo"
             />
