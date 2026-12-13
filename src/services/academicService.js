@@ -8,8 +8,8 @@ import { getAuthToken, notifySessionExpired } from './authService'
  * del catálogo de asignaturas siempre pasan por el backend para aplicar HU-044.
  */
 
-const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:8080/api'
-const API_ROOT = BACKEND_URL.replace(/\/api\/?$/, '')
+const BACKEND_URL = (import.meta.env.VITE_BACKEND_URL || 'http://localhost:8080/api').replace(/\/+$/, '')
+const API_ROOT = BACKEND_URL.replace(/\/api(\/v\d+)?$/, '')
 
 export async function requestBackend(endpoint, options = {}) {
   const url = `${BACKEND_URL}${endpoint}`
@@ -848,32 +848,31 @@ export async function checkDatabaseHealth() {
       results.tables.Facultad = true
       return results
     }
-    if (res.status !== 401 && res.status !== 403) {
-      results.error = `El backend respondió ${res.status} al consultar programas`
+    // Si el proxy en producción no expone /actuator/health (401/403/404), verificar con un endpoint autenticado del backend
+    const token = getAuthToken()
+    if (token && (res.status === 401 || res.status === 403 || res.status === 404)) {
+      const authRes = await fetch(`${BACKEND_URL}/periodos`, {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      if (authRes.ok) {
+        results.connected = true
+        results.backendConnected = true
+        results.tables.programas = true
+        results.tables.asignaturas = true
+        results.tables.pensum_academico = true
+        results.tables.Facultad = true
+        return results
+      }
     }
+    if (res.status !== 401 && res.status !== 403) {
+      results.error = `El backend respondió ${res.status} al verificar salud`
+    }
+    return results
   } catch {
-    // Se intenta la conexión directa a Supabase.
+    results.error = 'No fue posible conectar con el servidor backend'
+    return results
   }
-
-  try {
-    const [progRes, asigRes, pensumRes, facultadRes] = await Promise.allSettled([
-      supabase.from('programas').select('*').limit(1),
-      supabase.from('asignaturas').select('*').limit(1),
-      supabase.from('pensum_academico').select('*').limit(1),
-      supabase.from('Facultad').select('*').limit(1),
-    ])
-
-    results.connected = true
-    results.tables.programas = progRes.status === 'fulfilled' && !progRes.value.error
-    results.tables.asignaturas = asigRes.status === 'fulfilled' && !asigRes.value.error
-    results.tables.pensum_academico = pensumRes.status === 'fulfilled' && !pensumRes.value.error
-    results.tables.Facultad = facultadRes.status === 'fulfilled' && !facultadRes.value.error
-  } catch (err) {
-    results.connected = false
-    results.error = err.message
-  }
-
-  return results
 }
 
 

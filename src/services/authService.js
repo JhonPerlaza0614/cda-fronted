@@ -5,21 +5,23 @@ const resolveRolNombre = (rol, fallback) => ROLES[Number(rol)] || (fallback && f
 let volatileSession = null
 
 /**
- * Decodifica la marca de tiempo de expiración (claim `exp`) del JWT en milisegundos.
+ * Decodifica la duración (TTL) y expiración del JWT sin depender de que el reloj
+ * del navegador esté exactamente sincronizado con el reloj del servidor.
  */
-function decodeJwtExp(token) {
+function decodeJwtTiming(token) {
   try {
     const parts = token?.split('.')
     if (parts && parts.length === 3) {
       const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')))
-      if (typeof payload.exp === 'number') {
-        return payload.exp * 1000
-      }
+      const exp = typeof payload.exp === 'number' ? payload.exp * 1000 : null
+      const iat = typeof payload.iat === 'number' ? payload.iat * 1000 : null
+      const ttlMs = exp && iat && exp > iat ? exp - iat : null
+      return { exp, ttlMs }
     }
   } catch {
     // Si no es un JWT estándar legible en base64, se usa el fallback de expiresAt
   }
-  return null
+  return { exp: null, ttlMs: null }
 }
 
 function readSession() {
@@ -37,8 +39,9 @@ function readSession() {
       return null
     }
 
-    const jwtExp = decodeJwtExp(session.token)
-    const effectiveExpiresAt = jwtExp || session.expiresAt
+    // Priorizar session.expiresAt (calculado con el reloj local + TTL del servidor)
+    // para evitar cierres de sesión inmediatos por desfase horario entre el PC y el servidor.
+    const effectiveExpiresAt = session.expiresAt || decodeJwtTiming(session.token).exp
 
     if (!effectiveExpiresAt || effectiveExpiresAt <= Date.now()) {
       logout()
@@ -111,9 +114,10 @@ export async function loginWithGoogle(credential) {
     throw new Error('El backend respondió sin un token de acceso. Revisa la respuesta del endpoint de autenticación.')
   }
 
-  const jwtExp = decodeJwtExp(body.token)
+  const { ttlMs } = decodeJwtTiming(body.token)
   const expiresInSeconds = Number(body.expiresInSeconds) > 0 ? Number(body.expiresInSeconds) : 3600
-  const expiresAt = jwtExp || (Date.now() + expiresInSeconds * 1000)
+  const effectiveTtlMs = ttlMs || (expiresInSeconds * 1000)
+  const expiresAt = Date.now() + effectiveTtlMs
 
   const session = {
     token: body.token,
