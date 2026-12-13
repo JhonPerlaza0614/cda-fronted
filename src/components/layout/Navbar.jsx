@@ -134,7 +134,7 @@ export default function Navbar({ activeTab, setActiveTab, isConnected, user, onL
           <div className="navbar-top-container">
             <div className="navbar-brand" onClick={() => navigateTo('inicio')} title="Universidad del Valle · Coordinación y Disponibilidad Académica">
               <img
-                src="/univalle-horizontal.svg"
+                src={`${import.meta.env.BASE_URL}univalle-horizontal.svg`}
                 alt="Universidad del Valle"
                 className="brand-univalle-horizontal"
               />
