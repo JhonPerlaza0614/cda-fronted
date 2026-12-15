@@ -39,10 +39,18 @@ function loadGoogleIdentityServices() {
   })
 }
 
+let gsiInitializedClientId = null
+let activeGsiCallback = null
+
 export default function LoginView({ onContinue, loading = false, error = null }) {
   const googleButtonRef = useRef(null)
+  const onContinueRef = useRef(onContinue)
   const [runtimeError, setRuntimeError] = useState(null)
   const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim()
+
+  useEffect(() => {
+    onContinueRef.current = onContinue
+  }, [onContinue])
 
   const configurationError = !clientId
     ? 'Falta configurar VITE_GOOGLE_CLIENT_ID en el archivo .env del frontend.'
@@ -57,6 +65,14 @@ export default function LoginView({ onContinue, loading = false, error = null })
     }
 
     setRuntimeError(null)
+    activeGsiCallback = (response) => {
+      if (!isActive) return
+      if (!response?.credential) {
+        setRuntimeError('Google no devolvió una credencial. Inténtalo de nuevo.')
+        return
+      }
+      onContinueRef.current?.(response.credential)
+    }
 
     loadGoogleIdentityServices()
       .then((google) => {
@@ -64,18 +80,14 @@ export default function LoginView({ onContinue, loading = false, error = null })
 
         const buttonWidth = Math.max(200, Math.floor(googleButtonRef.current.getBoundingClientRect().width))
 
-        google.accounts.id.initialize({
-          client_id: clientId,
-          callback: (response) => {
-            if (!isActive) return
-            if (!response?.credential) {
-              setRuntimeError('Google no devolvió una credencial. Inténtalo de nuevo.')
-              return
-            }
-            onContinue(response.credential)
-          },
-          auto_select: false,
-        })
+        if (gsiInitializedClientId !== clientId) {
+          google.accounts.id.initialize({
+            client_id: clientId,
+            callback: (response) => activeGsiCallback?.(response),
+            auto_select: false,
+          })
+          gsiInitializedClientId = clientId
+        }
 
         googleButtonRef.current.replaceChildren()
         google.accounts.id.renderButton(googleButtonRef.current, {
@@ -97,7 +109,7 @@ export default function LoginView({ onContinue, loading = false, error = null })
       isActive = false
       if (currentBtn) currentBtn.replaceChildren()
     }
-  }, [clientId, onContinue])
+  }, [clientId])
 
   const visibleError = error || configurationError
 
