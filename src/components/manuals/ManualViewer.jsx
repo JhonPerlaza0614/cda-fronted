@@ -123,12 +123,12 @@ export default function ManualViewer({ role, activeTab = 'inicio', isOpen, onClo
     }
 
     Promise.all([
-      fetch(`/manuals/${roleFile}`).then((res) => {
+      fetch(`${import.meta.env.BASE_URL}manuals/${roleFile}`).then((res) => {
         if (!res.ok) throw new Error('manual general');
         return res.text();
       }),
       activeTab !== 'inicio' && activeTab !== 'docente_portal' && activeTab !== 'coordinador_portal'
-        ? fetch(`/manuals/modules/${activeTab}.md`).then((res) => res.ok ? res.text() : '')
+        ? fetch(`${import.meta.env.BASE_URL}manuals/modules/${activeTab}.md`).then((res) => res.ok ? res.text() : '')
         : Promise.resolve(''),
     ])
       .then(([general, module]) => {
